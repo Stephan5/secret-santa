@@ -159,15 +159,22 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
         const on = (canvas.offsetParent as HTMLElement | null) ?? canvas.parentElement!
         // (sizes before any turn it's given: offsetWidth and so on)
         const width = on.offsetWidth
-        const corner = Math.min(parseFloat(getComputedStyle(on).borderTopLeftRadius) || 0, on.offsetHeight / 2, width / 2)
+        const style = getComputedStyle(on)
+        const corner = Math.min(parseFloat(style.borderTopLeftRadius) || 0, on.offsetHeight / 2, width / 2)
         const depth = Number(canvas.dataset.depth ?? 12) * tune.depth
         ledge.hang = Number(canvas.dataset.hang ?? 0) * tune.hang
         // (reaching down over the corners, and as far as the snow hangs)
         const reach = Math.max(corner, ledge.hang)
-        canvas.style.left = '0'
+        // (left and bottom place it from inside any border, but it's
+        // lying on the outside of that, the whole width, corners and all;
+        // so out over the border, or it's shifted in at one end and past
+        // the other)
+        const borderLeft = parseFloat(style.borderLeftWidth) || 0
+        const borderTop = parseFloat(style.borderTopWidth) || 0
+        canvas.style.left = `${-borderLeft}px`
         canvas.style.width = `${width}px`
         canvas.style.height = `${depth + reach}px`
-        canvas.style.bottom = `calc(100% - ${reach}px)`
+        canvas.style.bottom = `calc(100% + ${borderTop - reach}px)`
         ledge.width = width
         ledge.height = depth + reach
         canvas.width = Math.round(ledge.width * ratio)
