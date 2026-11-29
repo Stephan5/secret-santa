@@ -303,13 +303,25 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
         // a little over the front, growing as the snow above it does, so it
         // only hangs its furthest once that's as deep as it gets: it builds
         // up, not down)
-        const fill = (i: number) => caps[i] > 0 ? Math.min(1, p[i] / caps[i]) : 0
-        const under = (i: number) => base[i] + hang * fill(i)
         const half = Math.floor((n - 1) / 2)
+        // (where any corners end, and it's level)
+        const level = Math.min(...base)
+        let flatLo = 0
+        while (flatLo < half && base[flatLo] > level + 0.01) flatLo++
+        let flatHi = n - 1
+        while (flatHi > n - 1 - half && base[flatHi] > level + 0.01) flatHi--
+        // (how full it is, for how far the lip hangs: round a corner, as
+        // full as where the corner starts, since what each bit of a corner
+        // holds is so little that the first few flakes fill it, and the lip
+        // would jump down there, ahead of the rest)
+        const fill = (i: number) => {
+            const j = Math.max(flatLo, Math.min(flatHi, i))
+            return caps[j] > 0 ? Math.min(1, p[j] / caps[j]) : 0
+        }
+        const under = (i: number) => base[i] + hang * fill(i)
         // (what it's lying on, anywhere along it, worked out from its corners
         // rather than read off the columns, which are too coarse for a small
         // one: how far that's dropped away there, and how steep it is)
-        const level = Math.min(...base)
         const fromEnd = (at: number) => Math.min(at, w - at)
         const drop = (at: number) => {
             const f = fromEnd(at)
@@ -351,10 +363,6 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
             const length = Math.max((under(near) - top(near)) * 0.6, taper * full)
             return Math.round(length / column)
         }
-        let flatLo = lo
-        while (flatLo < half && base[flatLo] > level + 0.01) flatLo++
-        let flatHi = hi
-        while (flatHi > n - 1 - half && base[flatHi] > level + 0.01) flatHi--
         const left = Math.min(half, Math.max(flatLo, lo + capAt(lo, 1)))
         const right = Math.max(n - 1 - half, Math.min(flatHi, hi - capAt(hi, -1)))
         // (draped from the top at column `from`, round to where it comes to,
