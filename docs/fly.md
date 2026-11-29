@@ -109,6 +109,8 @@ fly deploy --ha=false
 
 `--ha=false` keeps it to one machine. Fly makes two by default, and one is plenty. If you already have two, run `fly scale count 1`.
 
+This builds the image locally and pushes it to Fly's registry. If the push stalls on a layer, a VPN is the likely culprit: turn it off, or add `--remote-only` to build on Fly's side, which sends only the build context.
+
 Check it's working and that it can reach the table:
 
 ```bash
