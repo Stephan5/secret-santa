@@ -1,5 +1,8 @@
 .page {
+    /* (as tall as the screen with Safari's bars showing, not hidden, so
+       a page that fits doesn't scroll) */
     min-height: 100vh;
+    min-height: 100svh;
     display: flex;
     flex-direction: column;
     /* (the slip's unfolding swings out past the edges; that mustn't make the
@@ -38,6 +41,22 @@
     background: repeating-linear-gradient(-45deg, var(--red) 0 0.6rem, #fff 0.6rem 1.2rem);
 }
 
+/* (fading out as it scrolls away: on iOS it scrolls up under Safari's
+   see-through status bar, where it would otherwise still show, blurred) */
+@supports (animation-timeline: scroll()) {
+    .ribbon {
+        animation: ribbon-away linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 1rem;
+    }
+
+    @keyframes ribbon-away {
+        to {
+            opacity: 0;
+        }
+    }
+}
+
 .column {
     width: 100%;
     max-width: 40rem;
@@ -69,9 +88,19 @@ main.column {
     gap: 0.5rem;
     padding-top: 1.25rem;
     padding-bottom: 1.5rem;
+    /* (its divider, and the snow on it, as wide as the panels above, so
+       it stops short of the screen's edges on a phone too: the column's
+       padding made into margins) */
+    width: calc(100% - 2rem);
+    max-width: 38rem;
+    padding-inline: 0;
     border-top: 1px solid var(--line);
     font-size: 0.9rem;
     color: var(--muted);
+}
+
+.footer.column-wide {
+    max-width: 44rem;
 }
 
 /* As on blakeslee.uk: small, in the footer's colour, the name linked

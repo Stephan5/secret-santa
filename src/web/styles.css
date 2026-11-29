@@ -107,16 +107,33 @@ html {
 body {
     margin: 0;
     color: var(--ink);
-    /* a winter night: dark at the top, a little lighter towards the
-       ground, lit faintly holly green and cranberry */
-    background:
-        radial-gradient(ellipse 70% 50% at 85% 10%, var(--nebula-green), transparent) fixed,
-        radial-gradient(ellipse 60% 45% at 5% 85%, var(--nebula-red), transparent) fixed,
-        linear-gradient(#080a1a, #151b36) fixed,
-        var(--space);
+    /* (what Safari on iOS fills the strips behind its bars with, flat,
+       top and bottom: so the sky behind meets it at both edges) */
+    background: var(--space);
     font-family: var(--sans);
     font-size: 1.0625rem;
     line-height: 1.55;
+}
+
+/* A winter night: dark at the top, a little lighter towards the ground,
+   lit faintly holly green and cranberry, and darkening right at the top
+   and bottom edges into the night Safari puts round its bars (and behind
+   the page as it scrolls up under the status bar, above this). Held still
+   behind the page as it scrolls (on a layer of its own, as iOS won't hold
+   a background still). */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        linear-gradient(var(--space), rgb(10 12 30 / 0) 4rem),
+        linear-gradient(to top, var(--space), rgb(10 12 30 / 0) 5rem),
+        radial-gradient(ellipse 70% 50% at 85% 10%, var(--nebula-green), transparent),
+        radial-gradient(ellipse 60% 45% at 5% 85%, var(--nebula-red), transparent),
+        linear-gradient(#080a1a, #151b36),
+        var(--space);
 }
 
 h1,
