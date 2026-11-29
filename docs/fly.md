@@ -26,7 +26,7 @@ Fly charges for a machine only while it's running, plus a little for its disk wh
 
 ## Setting it up
 
-You need [flyctl](https://fly.io/docs/flyctl/install/), a Fly account with a card on it, the AWS CLI, and an AWS administrator's credentials in your shell. Run everything from the repository's root, in one shell, since later steps use variables set in earlier ones.
+You need [flyctl](https://fly.io/docs/flyctl/install/), a Fly account with a card on it, the AWS CLI, and an AWS administrator's credentials in your shell. Run everything from the repository's root, in one shell (bash or zsh), since later steps use variables set in earlier ones. They're written `${account}`, with braces, because zsh reads `$account:user` as `$account` uppercased (`:u`) followed by `ser`.
 
 ### 1. Make the app
 
@@ -45,7 +45,7 @@ fly apps create secret-santa-sorted
 These calls only read. The table should already be there, from Terraform's first apply:
 
 ```bash
-export AWS_REGION=eu-west-2
+export AWS_REGION=eu-west-2 AWS_PAGER=""
 account=$(aws sts get-caller-identity --query Account --output text)
 aws dynamodb describe-table --table-name secret-santa --query 'Table.[TableStatus,TableArn,KeySchema]'
 ```
@@ -70,15 +70,15 @@ Give it the table policy, with your account id filled in:
 
 ```bash
 aws iam put-user-policy --user-name secret-santa-fly --policy-name table \
-  --policy-document "$(sed "s/ACCOUNT_ID/$account/" infra/fly/table-policy.json)"
+  --policy-document "$(sed "s/ACCOUNT_ID/${account}/" infra/fly/table-policy.json)"
 ```
 
 Check that it can do what it should and nothing more. This only asks IAM and changes nothing:
 
 ```bash
 aws iam simulate-principal-policy \
-  --policy-source-arn "arn:aws:iam::$account:user/secret-santa-fly" \
-  --resource-arns "arn:aws:dynamodb:eu-west-2:$account:table/secret-santa" \
+  --policy-source-arn "arn:aws:iam::${account}:user/secret-santa-fly" \
+  --resource-arns "arn:aws:dynamodb:eu-west-2:${account}:table/secret-santa" \
   --action-names dynamodb:Query dynamodb:PutItem dynamodb:UpdateItem dynamodb:DeleteItem dynamodb:Scan dynamodb:DeleteTable \
   --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output table
 ```
@@ -88,7 +88,7 @@ Expect `allowed` for the first four, and `implicitDeny` for `Scan` and `DeleteTa
 Then make its access key and put it straight into Fly's secrets, without it ever being printed. `--stage` saves the secrets without trying to deploy, since there's nothing deployed yet:
 
 ```bash
-aws iam create-access-key --user-name secret-santa-fly --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text | { read -r id secret; fly secrets set --stage AWS_ACCESS_KEY_ID="$id" AWS_SECRET_ACCESS_KEY="$secret"; }
+aws iam create-access-key --user-name secret-santa-fly --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text | { read -r id secret; fly secrets set --stage AWS_ACCESS_KEY_ID="${id}" AWS_SECRET_ACCESS_KEY="${secret}"; }
 ```
 
 ```bash
@@ -154,13 +154,13 @@ Find the hosted zone, and check there's nothing at `santa.blakeslee.uk` yet. Its
 
 ```bash
 zone=$(aws route53 list-hosted-zones-by-name --dns-name blakeslee.uk --query 'HostedZones[0].Id' --output text)
-aws route53 list-resource-record-sets --hosted-zone-id "$zone" --query "ResourceRecordSets[?Name=='santa.blakeslee.uk.']"
+aws route53 list-resource-record-sets --hosted-zone-id "${zone}" --query "ResourceRecordSets[?Name=='santa.blakeslee.uk.']"
 ```
 
 That should print `[]`. Then make the CNAME. `infra/fly/dns.json` uses `CREATE`, so it refuses rather than overwrites if something's already there:
 
 ```bash
-aws route53 change-resource-record-sets --hosted-zone-id "$zone" --change-batch file://infra/fly/dns.json
+aws route53 change-resource-record-sets --hosted-zone-id "${zone}" --change-batch file://infra/fly/dns.json
 ```
 
 Wait until `get-change` says `INSYNC`, usually under a minute, using the `Id` that just printed:
@@ -257,7 +257,7 @@ To delete the CNAME (the change has to match the record exactly, which `dns.json
 
 ```bash
 zone=$(aws route53 list-hosted-zones-by-name --dns-name blakeslee.uk --query 'HostedZones[0].Id' --output text)
-aws route53 change-resource-record-sets --hosted-zone-id "$zone" --change-batch "$(sed 's/"CREATE"/"DELETE"/' infra/fly/dns.json)"
+aws route53 change-resource-record-sets --hosted-zone-id "${zone}" --change-batch "$(sed 's/"CREATE"/"DELETE"/' infra/fly/dns.json)"
 ```
 
 Then check:
