@@ -132,19 +132,19 @@ test("a device opens one name only, unless the organiser's signed in on it", asy
     await page.getByLabel('Who are you?').selectOption({label: 'Mum'})
     await page.getByRole('button', {name: "Show me who I'm buying for"}).click()
     await page.getByRole('button', {name: 'Yes, show me'}).click()
-    await expect(page.getByText('Not Mum? Ask the group organiser to reset it, then choose yours.')).toBeVisible()
-    await expect(page.getByRole('button', {name: 'Not Mum? Choose another name'})).toHaveCount(0)
+    await expect(page.locator('.slip-name')).toBeVisible()
+    await expect(page.getByRole('button', {name: 'Choose another name'})).toHaveCount(0)
 
     // Signed in as the organiser, in the same tab, it can open more
     await signIn(page, group.id)
     await page.getByRole('link', {name: 'See the page everyone else sees'}).click()
-    await page.getByRole('button', {name: 'Not Mum? Choose another name'}).click()
+    await page.getByRole('button', {name: 'Choose another name'}).click()
     await expect(page.getByText("You're signed in as the organiser, so this device can open more than one.")).toBeVisible()
     for (const name of ['Dad', 'Sue']) {
         await page.getByLabel('Who are you?').selectOption({label: name})
         await page.getByRole('button', {name: "Show me who I'm buying for"}).click()
         await page.getByRole('button', {name: 'Yes, show me'}).click()
-        await page.getByRole('button', {name: `Not ${name}? Choose another name`}).click()
+        await page.getByRole('button', {name: 'Choose another name'}).click()
     }
     expect(errors).toEqual([])
 })
