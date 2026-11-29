@@ -228,17 +228,17 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
             {shown && (
                 <>
                     {remembered
-                        ? <p className="muted center">This device will remember you, so you can come back any time to check.</p>
+                        ? <p className="muted center">This device will remember you, so you can come back if you forget.</p>
                         : <p className="warning center">This browser can't remember it (are you private browsing?), and it can't be opened again anywhere else, so screenshot it or write it down.</p>}
                     {organiser
                         ? (
                             <p className="center">
                                 <button type="button" className="link-button" onClick={() => { setShown(null); setChosen('') }}>
-                                    Not {shown.person.name}? Choose another name
+                                    Choose another name
                                 </button>
                             </p>
                         )
-                        : <p className="muted center">Not {shown.person.name}? Ask the group organiser to reset it, then choose yours.</p>}
+                        : <></>}
                 </>
             )}
         </section>
