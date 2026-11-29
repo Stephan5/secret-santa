@@ -2,8 +2,8 @@
 # Dockerfile's Node server (src/api/server.ts), serving the site and the API,
 # on the same DynamoDB table in eu-west-2. See docs/fly.md.
 #
-# The app's name is global across Fly; infra/dns.tf reads it from here to
-# point santa.blakeslee.uk at <app>.fly.dev, so change it only here.
+# The app's name is global across Fly. CI and infra/dns.tf read it from
+# here; it's also in infra/fly/dns.json and docs/fly.md's commands.
 app = "secret-santa-sorted"
 primary_region = "lhr"
 

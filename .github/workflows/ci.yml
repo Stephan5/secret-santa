@@ -90,23 +90,21 @@ jobs:
   # anyway.
   #
   # Where the site runs is the repository variable HOSTING: "aws" (S3, the
-  # Lambda and CloudFront) or "fly" (the Node server on Fly.io, the
-  # deploy-fly job below), while the AWS account can't make CloudFront
-  # distributions or run the Lambda. Either way this applies infra/, which
-  # keeps the table and points santa.blakeslee.uk at the right place; only
-  # on AWS does it then upload the site. Unset, nothing's deployed. See
-  # docs/fly.md.
+  # Lambda and CloudFront: this job) or "fly" (the Node server on Fly.io:
+  # deploy-fly, below), while the AWS account can't make CloudFront
+  # distributions or run the Lambda. On Fly, nothing here runs Terraform
+  # against AWS at all. Unset, nothing's deployed. See docs/fly.md.
   deploy:
     needs: [test, terraform]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.AWS_DEPLOY_ROLE_ARN != ''
-      && (vars.HOSTING == 'aws' || vars.HOSTING == 'fly')
+      && vars.HOSTING == 'aws'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
     env:
-      TF_VAR_hosting: ${{ vars.HOSTING }}
+      TF_VAR_hosting: aws
     steps:
       - uses: actions/checkout@v7
 
@@ -129,7 +127,6 @@ jobs:
       - run: terraform -chdir=infra apply -input=false -auto-approve
 
       - id: outputs
-        if: vars.HOSTING == 'aws'
         run: |
           echo "bucket=$(terraform -chdir=infra output -raw site_bucket)" >> "$GITHUB_OUTPUT"
           echo "distribution=$(terraform -chdir=infra output -raw distribution_id)" >> "$GITHUB_OUTPUT"
@@ -139,7 +136,6 @@ jobs:
       # once), the rest briefly; then whatever's left from the last deploy
       # removed.
       - name: Upload the site
-        if: vars.HOSTING == 'aws'
         env:
           BUCKET: ${{ steps.outputs.outputs.bucket }}
         run: |
@@ -148,14 +144,12 @@ jobs:
           aws s3 cp dist/index.html "s3://$BUCKET/index.html" --cache-control "no-cache"
           aws s3 sync dist "s3://$BUCKET" --delete --size-only
 
-      - if: vars.HOSTING == 'aws'
-        run: aws cloudfront create-invalidation --distribution-id "${{ steps.outputs.outputs.distribution }}" --paths "/*"
+      - run: aws cloudfront create-invalidation --distribution-id "${{ steps.outputs.outputs.distribution }}" --paths "/*"
 
       # The API answers through CloudFront: a GET, and a POST, whose body
       # hash CloudFront's signature depends on (a 400 for the empty name is
       # the API answering; a 403 would be CloudFront or Lambda refusing).
       - name: Smoke test
-        if: vars.HOSTING == 'aws'
         env:
           URL: ${{ steps.outputs.outputs.url }}
         run: |

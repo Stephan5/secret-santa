@@ -57,13 +57,18 @@ locals {
 # Fly issues its own certificate for it (fly certs add, in docs/fly.md),
 # from Let's Encrypt, once this points at the app. A CNAME can't share a
 # name with the A and AAAA records above, so switching between the two may
-# take a second apply: see docs/fly.md.
+# take a second apply.
+#
+# (While the site's on Fly, CI doesn't apply this config, and docs/fly.md
+# makes this record by hand, from infra/fly/dns.json. Applying with
+# hosting = "fly" takes that one over.)
 resource "aws_route53_record" "fly" {
   count = local.on_aws ? 0 : 1
 
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = var.domain_name
-  type    = "CNAME"
-  ttl     = 300
-  records = ["${local.fly_app}.fly.dev"]
+  zone_id         = data.aws_route53_zone.main.zone_id
+  name            = var.domain_name
+  type            = "CNAME"
+  ttl             = 300
+  records         = ["${local.fly_app}.fly.dev"]
+  allow_overwrite = true
 }

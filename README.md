@@ -39,7 +39,7 @@ TypeScript runs straight in Node (which strips the types), so the API, scripts a
 - `scripts/`: `dev.ts` (local development), `serve.ts` (the built site and API together, for the end-to-end tests), `build-api.ts` (bundles the Lambda and the Fly server)
 - `e2e/`: Playwright tests
 - `infra/`: Terraform. `bootstrap/` is applied once by hand; the rest by CI on every push to master
-- `Dockerfile`, `fly.toml`, `docs/fly.md`: running on Fly.io, for now
+- `Dockerfile`, `fly.toml`, `infra/fly/`, `docs/fly.md`: running on Fly.io, for now
 
 ## Local development
 
@@ -101,7 +101,7 @@ It costs next to nothing: Lambda and DynamoDB charge per request (Lambda's free 
 
 1. **test**: lint, build (with its type-check), unit tests (against DynamoDB Local too), end-to-end tests
 2. **terraform**: `fmt` and `validate` both configs, and `test` the main one
-3. **deploy**, on pushes to master once both pass: assumes the deploy role by OIDC (no AWS secrets in the repo), `terraform apply`, uploads the site (hashed assets cached for a year, `index.html` never), invalidates CloudFront, and checks the API answers through it, a GET and a signed POST. With `HOSTING=fly`, it only applies `infra/`
+3. **deploy**, on pushes to master once both pass: assumes the deploy role by OIDC (no AWS secrets in the repo), `terraform apply`, uploads the site (hashed assets cached for a year, `index.html` never), invalidates CloudFront, and checks the API answers through it, a GET and a signed POST. It runs only with `HOSTING=aws`
 4. **deploy-fly**, with `HOSTING=fly` ([above](#running-on-flyio-temporary)): deploys the tested build to Fly.io, and checks it answers
 
 ### The deploy role
@@ -140,7 +140,7 @@ Until the variables are set, CI tests everything and skips the deploy.
 The AWS account can't make CloudFront distributions or run the Lambda until it's verified, so for now the site runs on Fly.io. The whole thing, setup and the way back, is in **[docs/fly.md](docs/fly.md)**.
 
 ```
- santa.blakeslee.uk (Route 53 CNAME → <app>.fly.dev)
+ santa.blakeslee.uk (Route 53 CNAME → secret-santa-sorted.fly.dev)
         │
         ▼
  Fly.io, lhr: one machine, stopped when idle
@@ -148,10 +148,11 @@ The AWS account can't make CloudFront distributions or run the Lambda until it's
 ```
 
 - **Architecture**: one Node server (`src/api/server.ts`) serves the site and the API, on the same DynamoDB table, so nothing moves either way. It's `local-server.ts`, the server the end-to-end tests run against, with the security headers and compression CloudFront would add. The image (`Dockerfile`) is Node 22 Alpine with `dist/` and the bundled `dist-server/server.mjs`, run as a non-root user. `fly.toml` has one small machine in London that stops when idle.
-- **Where it runs** is the repository variable `HOSTING`, `aws` or `fly`, which CI passes to Terraform as `var.hosting`. On `fly`, `infra/` makes none of CloudFront or the Lambda, keeps the table, bucket and certificate, and points `santa.blakeslee.uk` at the app with a CNAME. CI's `deploy-fly` job deploys the tested build and smoke-tests it.
-- **Secrets**: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in Fly's secrets, for the IAM user `secret-santa-fly` (`infra/bootstrap/fly.tf`). It can only read and write items in the one table. In the repository's settings, `FLY_API_TOKEN` is a deploy token for the app.
-- **DNS**: Terraform makes the CNAME, and `fly certs add santa.blakeslee.uk` gets a Let's Encrypt certificate. Check `dig CAA blakeslee.uk` allows Let's Encrypt first.
-- **Switching back**: delete the old Lambda, which Terraform was told to forget, set `HOSTING` to `aws`, and re-run CI. Then destroy the Fly app and turn off the IAM user. The details are in [docs/fly.md](docs/fly.md#switching-back-to-aws).
+- **Where it runs** is the repository variable `HOSTING`, `aws` or `fly`. With `fly`, CI's `deploy-fly` job deploys the tested build and smoke-tests it, and the AWS `deploy` job doesn't run, so nothing runs Terraform against the restricted account.
+- **AWS, by hand**: the IAM user `secret-santa-fly`, with the policy in `infra/fly/table-policy.json`, which only reads and writes items in the one table, and the CNAME in `infra/fly/dns.json`. Both are made with the AWS CLI, which touches only IAM and Route 53.
+- **Secrets**: the user's `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in Fly's secrets. In the repository's settings, `FLY_API_TOKEN` is a deploy token for the app.
+- **DNS**: the CNAME, and `fly certs add santa.blakeslee.uk` gets a Let's Encrypt certificate. Check `dig CAA blakeslee.uk` allows Let's Encrypt first.
+- **Switching back**: once the Lambda and CloudFront work, check `terraform plan -var hosting=aws`. Delete the CNAME, set `HOSTING` to `aws`, and re-run CI. Then destroy the Fly app and delete the IAM user. The details are in [docs/fly.md](docs/fly.md#switching-back-to-aws). (`infra/` can also run with `hosting=fly`, making none of CloudFront or the Lambda, but that runs Terraform against the account, so it isn't the way chosen.)
 - **If DynamoDB is blocked as well**, the fallback is a SQLite `Store` on a Fly volume, held to `src/api/store/store.test.ts`. It isn't built.
 
 ## Still to do

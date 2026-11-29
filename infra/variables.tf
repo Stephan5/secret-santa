@@ -28,8 +28,9 @@ variable "hosting" {
     Lambda behind CloudFront. "fly": the Node server on Fly.io (fly.toml),
     while the account can't make CloudFront distributions or run the Lambda;
     none of CloudFront or the Lambda is then managed, and santa.blakeslee.uk
-    points at Fly. See docs/fly.md, which has the switch both ways. CI sets
-    it from the repository variable HOSTING.
+    points at Fly. CI applies only "aws" (when the repository variable
+    HOSTING is "aws"); while the site's on Fly, docs/fly.md sets up what it
+    needs by hand, and nothing applies this.
   EOT
   type        = string
 
