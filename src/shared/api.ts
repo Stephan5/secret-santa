@@ -86,6 +86,7 @@ export type ErrorCode =
     | 'not-found'
     | 'conflict'
     | 'already-revealed'
+    | 'one-per-device'
     | 'draw-impossible'
     | 'locked'
     | 'rate-limited'
