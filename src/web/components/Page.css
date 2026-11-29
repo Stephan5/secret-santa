@@ -1,5 +1,8 @@
 .page {
+    /* (as tall as the screen with Safari's bars showing, not hidden, so
+       a page that fits doesn't scroll) */
     min-height: 100vh;
+    min-height: 100svh;
     display: flex;
     flex-direction: column;
     /* (the slip's unfolding swings out past the edges; that mustn't make the
@@ -38,26 +41,19 @@
     background: repeating-linear-gradient(-45deg, var(--red) 0 0.6rem, #fff 0.6rem 1.2rem);
 }
 
-/* On iOS, Safari's status bar is see-through: the ribbon, scrolled up
-   under it, still showed there, blurred. Safari fills it solid with the
-   colour of anything fixed along the top edge, so this, a sliver of the
-   night pinned there, makes it solid night, and the ribbon scrolls away
-   behind it. (The ribbon starts just under the sliver, so none of it is
-   hidden before then.) */
-@supports (-webkit-touch-callout: none) {
-    body::after {
-        content: '';
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 1px;
-        z-index: 1;
-        background: var(--space);
+/* (fading out as it scrolls away: on iOS it scrolls up under Safari's
+   see-through status bar, where it would otherwise still show, blurred) */
+@supports (animation-timeline: scroll()) {
+    .ribbon {
+        animation: ribbon-away linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 1rem;
     }
 
-    .ribbon {
-        margin-top: 1px;
+    @keyframes ribbon-away {
+        to {
+            opacity: 0;
+        }
     }
 }
 
