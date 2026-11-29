@@ -71,6 +71,8 @@ type Ledge = {
     // (how far in from the ends, in CSS pixels, its snow rounds off over
     // when it's as deep as it gets)
     taper: number
+    // (the radius of its top corners, in CSS pixels)
+    corner: number
     // (how much of what lands on each column stays, of the average)
     catches: number[]
     changed: boolean
@@ -81,6 +83,9 @@ type Ledge = {
 // (a ledge's snow is a row of columns this wide, in CSS pixels, each with
 // its own depth)
 const column = 3
+// (how steep a corner snow still clings to, round the ends of a ledge: a
+// slope of 1.5, a little past 45 degrees)
+const cling = 1.5
 const piles = new Map<string, number[]>()
 
 // The snow gathered on one ledge, moved to another (as when what it was on
@@ -144,7 +149,7 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
             if (kept.some(ledge => ledge.canvas === canvas)) continue
             const context = canvas.getContext('2d')
             if (!context) continue
-            const ledge: Ledge = {canvas, context, name: canvas.dataset.ledge ?? 'ledge', width: 0, height: 0, base: [], hang: 0, caps: [], taper: 0, catches: [], changed: true}
+            const ledge: Ledge = {canvas, context, name: canvas.dataset.ledge ?? 'ledge', width: 0, height: 0, base: [], hang: 0, caps: [], taper: 0, corner: 0, catches: [], changed: true}
             size(ledge)
             observer.observe(canvas)
             kept.push(ledge)
@@ -159,15 +164,22 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
         const on = (canvas.offsetParent as HTMLElement | null) ?? canvas.parentElement!
         // (sizes before any turn it's given: offsetWidth and so on)
         const width = on.offsetWidth
-        const corner = Math.min(parseFloat(getComputedStyle(on).borderTopLeftRadius) || 0, on.offsetHeight / 2, width / 2)
+        const style = getComputedStyle(on)
+        const corner = Math.min(parseFloat(style.borderTopLeftRadius) || 0, on.offsetHeight / 2, width / 2)
         const depth = Number(canvas.dataset.depth ?? 12) * tune.depth
         ledge.hang = Number(canvas.dataset.hang ?? 0) * tune.hang
         // (reaching down over the corners, and as far as the snow hangs)
         const reach = Math.max(corner, ledge.hang)
-        canvas.style.left = '0'
+        // (left and bottom place it from inside any border, but it's
+        // lying on the outside of that, the whole width, corners and all;
+        // so out over the border, or it's shifted in at one end and past
+        // the other)
+        const borderLeft = parseFloat(style.borderLeftWidth) || 0
+        const borderTop = parseFloat(style.borderTopWidth) || 0
+        canvas.style.left = `${-borderLeft}px`
         canvas.style.width = `${width}px`
         canvas.style.height = `${depth + reach}px`
-        canvas.style.bottom = `calc(100% - ${reach}px)`
+        canvas.style.bottom = `calc(100% + ${borderTop - reach}px)`
         ledge.width = width
         ledge.height = depth + reach
         canvas.width = Math.round(ledge.width * ratio)
@@ -185,6 +197,7 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
         // (and none holds where what it's on is steeper than 45 degrees,
         // less the steeper it gets on the way)
         ledge.taper = Number(canvas.dataset.taper ?? 0) * tune.endRounding
+        ledge.corner = corner
         ledge.caps = capsFor(columns, depth).map((cap, i) => {
             const slope = Math.abs(ledge.base[Math.min(columns - 1, i + 1)] - ledge.base[Math.max(0, i - 1)]) / (2 * column)
             return cap * Math.max(0, 1 - slope) ** 2
@@ -280,7 +293,7 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
 
     function drawLedge(ledge: Ledge) {
         const p = piles.get(ledge.name)!
-        const {base, hang, caps, taper} = ledge
+        const {base, hang, caps, taper, corner} = ledge
         const n = p.length
         const c = ledge.context
         const {width: w, height: h} = ledge
@@ -290,30 +303,79 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
         // a little over the front, growing as the snow above it does, so it
         // only hangs its furthest once that's as deep as it gets: it builds
         // up, not down)
-        const under = (i: number) => base[i] + hang * (caps[i] > 0 ? Math.min(1, p[i] / caps[i]) : 0)
-        // Each end rounds off, as a pillow of snow does, from its top, over
-        // the end and back under its lip: over a length in keeping with how
-        // deep it is near there, a short curl to a thin dusting, the ledge's
-        // whole taper once it's as deep as it gets. (Given as how many
-        // columns in from the end it starts.)
+        const half = Math.floor((n - 1) / 2)
+        // (where any corners end, and it's level)
+        const level = Math.min(...base)
+        let flatLo = 0
+        while (flatLo < half && base[flatLo] > level + 0.01) flatLo++
+        let flatHi = n - 1
+        while (flatHi > n - 1 - half && base[flatHi] > level + 0.01) flatHi--
+        // (how full it is, for how far the lip hangs: round a corner, as
+        // full as where the corner starts, since what each bit of a corner
+        // holds is so little that the first few flakes fill it, and the lip
+        // would jump down there, ahead of the rest)
+        const fill = (i: number) => {
+            const j = Math.max(flatLo, Math.min(flatHi, i))
+            return caps[j] > 0 ? Math.min(1, p[j] / caps[j]) : 0
+        }
+        const under = (i: number) => base[i] + hang * fill(i)
+        // (what it's lying on, anywhere along it, worked out from its corners
+        // rather than read off the columns, which are too coarse for a small
+        // one: how far that's dropped away there, and how steep it is)
+        const fromEnd = (at: number) => Math.min(at, w - at)
+        const drop = (at: number) => {
+            const f = fromEnd(at)
+            return f < corner ? corner - Math.sqrt(corner ** 2 - (corner - f) ** 2) : 0
+        }
+        const slope = (at: number) => {
+            const f = fromEnd(at)
+            return f < corner ? (corner - f) / Math.sqrt(Math.max(1e-6, corner ** 2 - (corner - f) ** 2)) : 0
+        }
+        const along = (f: (i: number) => number, at: number) => {
+            const i = Math.max(0, Math.min(n - 1, at / column))
+            const j = Math.min(n - 2, Math.floor(i))
+            return f(j) + (f(j + 1) - f(j)) * (i - j)
+        }
+        const underAt = (at: number) => level + drop(at) + hang * along(fill, at)
+        // (how much deeper, straight down, snow is on a slope than across it)
+        const lift = (at: number) => Math.min(2, Math.hypot(1, slope(at)))
+        // Where each end comes to: round any corner, down it as far as it's
+        // no steeper than snow will cling to, so it wraps over the corner
+        // rather than jutting out level past it into thin air (on a square
+        // ledge, the very end); and the columns just inside that.
+        const loX = corner * (1 - Math.sin(Math.atan(cling)))
+        const hiX = w - loX
+        const lo = Math.min(half, Math.ceil(loX / column))
+        const hi = Math.max(n - 1 - half, Math.min(n - 1, Math.floor(hiX / column)))
+        // Each end rounds off, as a pillow of snow does, from its top, down
+        // onto where it comes to: over a length in keeping with how deep it
+        // is near there, a short curl to a thin dusting, the ledge's whole
+        // taper once it's as deep as it gets; and over all of any corner,
+        // draped round it (as deep as where it starts, across the slope,
+        // thinning only as it rounds off), since how much each bit of a
+        // corner would hold on its own falls away to nothing as it steepens,
+        // and that left a long curve, like a round button's, trailing a thin
+        // tail of it. (Given as how many columns in from where it comes to it
+        // starts.)
         function capAt(end: number, inward: number): number {
-            const near = end + inward * Math.min(Math.floor((n - 1) / 2), Math.round(taper / column))
+            const near = end + inward * Math.min(half, Math.round(taper / column))
             const full = caps[near] > 0 ? Math.min(1, p[near] / caps[near]) : 0
             const length = Math.max((under(near) - top(near)) * 0.6, taper * full)
-            return Math.min(Math.floor((n - 1) / 2), Math.round(length / column))
+            return Math.round(length / column)
         }
-        const left = capAt(0, 1)
-        const right = n - 1 - capAt(n - 1, -1)
-        // (a quarter of an ellipse from (x0, y0), level, to (x1, y1), upright;
-        // or back, upright to level)
-        const k = 0.5523
-        const toUpright = (x0: number, y0: number, x1: number, y1: number) =>
-            c.bezierCurveTo(x0 + (x1 - x0) * k, y0, x1, y1 - (y1 - y0) * k, x1, y1)
-        const toLevel = (x0: number, y0: number, x1: number, y1: number) =>
-            c.bezierCurveTo(x0, y0 + (y1 - y0) * k, x1 + (x0 - x1) * k, y1, x1, y1)
-        // (where the end is roundest: near the bottom, so it's rounded over
-        // on top and sits on what it's on, just curling under at its lip)
-        const middle = (i: number) => top(i) + (under(i) - top(i)) * 0.85
+        const left = Math.min(half, Math.max(flatLo, lo + capAt(lo, 1)))
+        const right = Math.max(n - 1 - half, Math.min(flatHi, hi - capAt(hi, -1)))
+        // (draped from the top at column `from`, round to where it comes to,
+        // `to` along, as a quarter of an ellipse; or back, the other way)
+        function drape(from: number, to: number, back: boolean) {
+            const deep = Math.max(0, under(from) - top(from)) / lift(x(from))
+            const steps = 24
+            for (let s = 1; s <= steps; s++) {
+                const angle = (back ? steps - s : s) / steps * Math.PI / 2
+                const at = x(from) + (to - x(from)) * Math.sin(angle)
+                c.lineTo(at, underAt(at) - deep * lift(at) * Math.cos(angle))
+            }
+        }
 
         c.clearRect(0, 0, w, h)
         c.beginPath()
@@ -325,18 +387,18 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
             c.quadraticCurveTo(x(i - 1), top(i - 1), midX, midY)
         }
         c.lineTo(x(right), top(right))
-        // ...round its far end...
-        toUpright(x(right), top(right), w, middle(right))
-        toLevel(w, middle(right), x(right), under(right))
-        // ...back along its underside...
-        for (let i = right - 1; i >= left; i--) {
+        // ...down round its far end...
+        drape(right, hiX, false)
+        c.lineTo(x(hi), under(hi))
+        // ...back along its underside, round any corners...
+        for (let i = hi - 1; i >= lo; i--) {
             const midX = (x(i + 1) + x(i)) / 2
             c.quadraticCurveTo(x(i + 1), under(i + 1), midX, (under(i + 1) + under(i)) / 2)
         }
-        c.lineTo(x(left), under(left))
-        // ...and round its near end
-        toUpright(x(left), under(left), 0, middle(left))
-        toLevel(0, middle(left), x(left), top(left))
+        c.lineTo(x(lo), under(lo))
+        c.lineTo(loX, underAt(loX))
+        // ...and up round its near end
+        drape(left, loX, true)
         c.closePath()
         const shade = c.createLinearGradient(0, 0, 0, h)
         shade.addColorStop(0, '#ffffff')
