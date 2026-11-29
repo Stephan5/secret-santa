@@ -8,11 +8,11 @@ test('while the names are still to be drawn, everyone is asked whether they have
     await expect(page.getByRole('heading', {name: 'While you wait…'})).toBeVisible()
     await expect(page.getByRole('link', {name: 'Start your own Secret Santa'})).toHaveAttribute('href', '/new')
 
-    // ...but not the organiser
+    // ...the organiser too
     await signIn(page, made.group.id)
     await page.goto(`/g/${made.group.id}`)
     await expect(page.getByText("Names haven't been drawn yet.", {exact: false})).toBeVisible()
-    await expect(page.getByRole('link', {name: 'Start your own Secret Santa'})).toHaveCount(0)
+    await expect(page.getByRole('link', {name: 'Start your own Secret Santa'})).toBeVisible()
 })
 
 test('an organiser sets up a Secret Santa, and everyone opens their name', async ({page, browser}) => {
@@ -103,7 +103,6 @@ test("a name opened on one phone can't be opened on another, until the organiser
     const errors = trackErrors(page)
     await page.goto(`/g/${group.id}`)
     await expect(page.getByRole('option', {name: 'Mum (already opened)'})).toHaveJSProperty('disabled', true)
-    await expect(page.getByText('1 of 3 have opened theirs.')).toBeVisible()
 
     // The organiser resets it, and now it opens here, the same name
     const organiser = await browser.newPage()
@@ -117,6 +116,8 @@ test("a name opened on one phone can't be opened on another, until the organiser
     await page.getByRole('button', {name: "Show me who I'm buying for"}).click()
     await page.getByRole('button', {name: 'Yes, show me'}).click()
     await expect(page.locator('.slip-name')).toHaveText(mum.receiver)
+    // (with the reset, nobody else has opened theirs)
+    await expect(page.getByText("Nobody else knows who they've got yet.")).toBeVisible()
 
     // …and Mum's first phone has lost it
     await mum.page.reload()
@@ -154,6 +155,10 @@ test('everyone sees the full draw results from the results date', async ({page, 
 test("says when the results will be shown, and doesn't show them before", async ({page, request}) => {
     const {group} = await makeDrawnGroup(request, ['Mum', 'Dad', 'Sue'], '2099-12-25T12:00:00Z')
     await page.goto(`/g/${group.id}`)
+    // (said with the slip, once you've opened yours)
+    await page.getByLabel('Who are you?').selectOption({label: 'Mum'})
+    await page.getByRole('button', {name: "Show me who I'm buying for"}).click()
+    await page.getByRole('button', {name: 'Yes, show me'}).click()
     await expect(page.getByText(/Everyone's pairings will be shown here from .*2099/)).toBeVisible()
     await expect(page.locator('.pairings')).toHaveCount(0)
 })
