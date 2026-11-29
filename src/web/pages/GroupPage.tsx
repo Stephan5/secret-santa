@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import type {Draw, Group, Person} from '../../shared/api.ts'
-import {adminSession, api, ApiFailure} from '../api.ts'
+import {api, ApiFailure} from '../api.ts'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
 import {Slip} from '../components/Slip.tsx'
 import {deviceToken, forgetReveal, rememberReveal, revealedHere} from '../device.ts'
@@ -44,7 +44,7 @@ export function GroupPage({groupId}: {groupId: string}) {
             </header>
 
             {!current && <p className="card card-gold"><Snowdrift ledge="not-drawn" />Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>}
-            {current && <CurrentDraw key={current.id} group={group} draw={current} onRevealed={reload} onShown={setOpened} nameOf={nameOf} />}
+            {current && <CurrentDraw key={current.id} group={group} draw={current} opened={opened} onRevealed={reload} onShown={setOpened} nameOf={nameOf} />}
 
             {earlier.length > 0 && (
                 <section className="earlier">
@@ -61,14 +61,14 @@ export function GroupPage({groupId}: {groupId: string}) {
                 <Link href={paths.admin(group.id)}>Manage this Secret Santa</Link>
             </p>
 
-            {(waiting || opened || finished) && !adminSession.get(group.id) && (
+            {(waiting || finished) && (
                 <StartYourOwn heading={waiting ? 'While you wait…' : 'Got another lot to sort?'} />
             )}
         </Page>
     )
 }
 
-function CurrentDraw({group, draw, onRevealed, onShown, nameOf}: {group: Group, draw: Draw, onRevealed: () => void, onShown: (shown: boolean) => void, nameOf: (id: string) => string}) {
+function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group: Group, draw: Draw, opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void, nameOf: (id: string) => string}) {
     if (draw.status === 'pending') {
         return (
             <section className="card card-gold">
@@ -94,20 +94,17 @@ function CurrentDraw({group, draw, onRevealed, onShown, nameOf}: {group: Group, 
             </>
         )
     }
-    const looked = draw.revealedIds.length
     const people = draw.participantIds.map(id => group.people.find(p => p.id === id)!).filter(Boolean)
     return (
         <>
-            <Reveal groupId={group.id} draw={draw} people={people} onRevealed={onRevealed} onShown={onShown} />
-            <p className="progress muted">{looked} of {people.length} have opened theirs.</p>
-            <Results draw={draw} nameOf={nameOf} />
+            <Reveal groupId={group.id} draw={draw} people={people} opened={opened} onRevealed={onRevealed} onShown={onShown} />
         </>
     )
 }
 
 type Shown = {person: Person, receiverNames: string[], fresh: boolean}
 
-function Reveal({groupId, draw, people, onRevealed, onShown}: {groupId: string, draw: Draw, people: Person[], onRevealed: () => void, onShown: (shown: boolean) => void}) {
+function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: string, draw: Draw, people: Person[], opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void}) {
     const [chosen, setChosen] = useState('')
     const [confirming, setConfirming] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -152,6 +149,7 @@ function Reveal({groupId, draw, people, onRevealed, onShown}: {groupId: string, 
         }
     }
 
+
     const yes = useRef<HTMLButtonElement>(null)
     const person = people.find(p => p.id === chosen)
     const step = shown ? 'slip' : confirming && person ? 'confirm' : 'pick'
@@ -170,7 +168,7 @@ function Reveal({groupId, draw, people, onRevealed, onShown}: {groupId: string, 
         <section className="reveal">
             <div className="card card-red reveal-panel">
                 <Snowdrift ledge="reveal" />
-                <h2 className="draw-title">{draw.name}</h2>
+                <h2 className="draw-title">Draw: {draw.name}</h2>
                 <div className="reveal-layers">
                     <form className={`stack ${layer('pick')}`} inert={off('pick')} onSubmit={event => { event.preventDefault(); if (person) setConfirming(true) }}>
                         <label className="field">
@@ -212,12 +210,22 @@ function Reveal({groupId, draw, people, onRevealed, onShown}: {groupId: string, 
                         <Slip receiverNames={shown?.receiverNames ?? longestFew(people, draw.giftsEach)} unfold={!!shown?.fresh} />
                     </div>
                 </div>
+                {shown && (
+                    <div className="reveal-status">
+                        <p>{othersKnow(draw.revealedIds.length, people.length, draw.revealedIds.includes(shown.person.id))}</p>
+                        {draw.resultsVisibleFrom && (
+                            <p className="muted">Everyone's pairings will be shown here from <span className="nowrap">{formatWhen(draw.resultsVisibleFrom)}</span>.</p>
+                        )}
+                    </div>
+                )}
             </div>
+            {/* (alongside the slip, with what's said about it below the pair) */}
+            {opened && <StartYourOwn heading="Got another lot to sort?" />}
             {shown && (
                 <>
                     {remembered
-                        ? <p className="muted center">This device will remember, so you can come back any time to check.</p>
-                        : <p className="warning center">This browser can't remember it (private browsing?), and it can't be opened again anywhere else, so screenshot it or write it down.</p>}
+                        ? <p className="muted center">This device will remember you, so you can come back any time to check.</p>
+                        : <p className="warning center">This browser can't remember it (are you private browsing?), and it can't be opened again anywhere else, so screenshot it or write it down.</p>}
                     <p className="center">
                         <button type="button" className="link-button" onClick={() => { setShown(null); setChosen('') }}>
                             Not {shown.person.name}? Choose another name
@@ -227,6 +235,17 @@ function Reveal({groupId, draw, people, onRevealed, onShown}: {groupId: string, 
             )}
         </section>
     )
+}
+
+// (said as a person would, not "0 of 3" or "3 of 3": about the others,
+// whom yours is no part of. `counted` is whether yours is in the count yet,
+// as it may not be till the group reloads.)
+function othersKnow(opened: number, total: number, counted: boolean): string {
+    const others = total - 1
+    const rest = opened - (counted ? 1 : 0)
+    if (rest <= 0) return "Nobody else knows who they've got yet."
+    if (rest >= others) return "Everyone else knows who they've got."
+    return `${rest} of ${others} others know who they've got.`
 }
 
 // (the longest of their names: a stand-in for one not chosen yet, as wide
@@ -265,9 +284,6 @@ function Results({draw, nameOf}: {draw: Draw, nameOf: (id: string) => string}) {
             </section>
         )
     }
-    if (draw.status === 'drawn' && draw.resultsVisibleFrom) {
-        return <p className="muted results-later">Everyone's pairings will be shown here from {formatWhen(draw.resultsVisibleFrom)}.</p>
-    }
     return null
 }
 
@@ -303,7 +319,7 @@ function EarlierDraw({draw, nameOf, colour}: {draw: Draw, nameOf: (id: string) =
                     </details>
                 </>
             )}
-            {!draw.results && draw.resultsVisibleFrom && <p className="muted">{drawn} The full draw results will be shown here from {formatWhen(draw.resultsVisibleFrom)}.</p>}
+            {!draw.results && draw.resultsVisibleFrom && <p className="muted">{drawn} The full draw results will be shown here from <span className="nowrap">{formatWhen(draw.resultsVisibleFrom)}</span>.</p>}
             {!draw.results && !draw.resultsVisibleFrom && <p className="muted">{drawn} The full draw results are being kept secret.</p>}
         </section>
     )

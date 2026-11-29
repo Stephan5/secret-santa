@@ -201,8 +201,30 @@ main.column {
     color: var(--muted);
 }
 
-.progress {
-    text-align: center;
+/* (in the panel, under the slip: who else has seen theirs) */
+.reveal-status {
+    margin-top: 1rem;
+    font-size: 0.95rem;
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.reveal-status p {
+    text-wrap: balance;
+}
+
+/* (a date breaks before it, not in the middle) */
+.nowrap {
+    white-space: nowrap;
+}
+
+/* (the notes under the panels sit close, as one group: pulled in
+   from the wider gaps between the panels themselves) */
+.reveal > p + p,
+.organiser-link {
+    margin-top: -0.6rem;
 }
 
 /* (a draw whose results are out, until the next one) */
@@ -275,7 +297,7 @@ main.column {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    margin-top: 1.5rem;
+    text-align: center;
 }
 
 .start-your-own h2 {
@@ -288,7 +310,7 @@ main.column {
 }
 
 .start-your-own .button {
-    align-self: flex-start;
+    align-self: center;
 }
 
 .confirm-question {
@@ -310,10 +332,6 @@ main.column {
 
 /* (over the full draw results, which are centred) */
 .results h2 {
-    text-align: center;
-}
-
-.results-later {
     text-align: center;
 }
 
