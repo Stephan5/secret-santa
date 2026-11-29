@@ -28,3 +28,9 @@ locals {
   # its own policy says
   permissions_boundary = "arn:aws:iam::${local.account_id}:policy/${var.name}-boundary"
 }
+
+locals {
+  on_aws = var.hosting == "aws"
+  # (the CloudFront and Lambda resources, each made only on AWS)
+  aws_only = local.on_aws ? 1 : 0
+}

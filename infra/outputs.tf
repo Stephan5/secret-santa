@@ -7,10 +7,15 @@ output "site_bucket" {
   value = aws_s3_bucket.site.bucket
 }
 
+# (empty while the site's on Fly)
 output "distribution_id" {
-  value = aws_cloudfront_distribution.site.id
+  value = one(aws_cloudfront_distribution.site[*].id)
 }
 
 output "api_function_name" {
-  value = aws_lambda_function.api.function_name
+  value = one(aws_lambda_function.api[*].function_name)
+}
+
+output "hosting" {
+  value = var.hosting
 }

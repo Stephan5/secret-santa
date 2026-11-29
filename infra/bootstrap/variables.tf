@@ -58,3 +58,9 @@ variable "deploy_branch" {
   type    = string
   default = "master"
 }
+
+variable "fly_user" {
+  description = "Whether to have the IAM user the Fly.io server reaches the table as (fly.tf), while the site runs there."
+  type        = bool
+  default     = true
+}

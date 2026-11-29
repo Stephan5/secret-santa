@@ -23,6 +23,7 @@ crash.log
 .DS_Store
 *.sw?
 dist-api
+dist-server
 infra/.build
 *.tfvars
 !*.tfvars.example
