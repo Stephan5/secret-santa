@@ -198,7 +198,7 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
                     </form>
                     <div className={`stack confirm ${layer('confirm')}`} inert={off('confirm')}>
                         <p className="confirm-question">You're <strong>{person?.name ?? longest(people)}</strong>?</p>
-                        <p className="hint">Once it's open, only this device can see it.</p>
+                        <p className="hint">Once it's open, only this device will be able to see it.</p>
                         <div className="row">
                             <button ref={yes} type="button" className="button button-primary" onClick={open} disabled={busy}>
                                 {busy ? 'Opening…' : 'Yes, show me'}
@@ -244,7 +244,7 @@ function othersKnow(opened: number, total: number, counted: boolean): string {
     const others = total - 1
     const rest = opened - (counted ? 1 : 0)
     if (rest <= 0) return "Nobody else knows who they've got yet."
-    if (rest >= others) return "Everyone else knows who they've got."
+    if (rest >= others) return "Everyone else already knows who they've got."
     return `${rest} of ${others} others know who they've got.`
 }
 
