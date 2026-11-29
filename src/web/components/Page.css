@@ -38,6 +38,29 @@
     background: repeating-linear-gradient(-45deg, var(--red) 0 0.6rem, #fff 0.6rem 1.2rem);
 }
 
+/* On iOS, Safari's status bar is see-through: the ribbon, scrolled up
+   under it, still showed there, blurred. Safari fills it solid with the
+   colour of anything fixed along the top edge, so this, a sliver of the
+   night pinned there, makes it solid night, and the ribbon scrolls away
+   behind it. (The ribbon starts just under the sliver, so none of it is
+   hidden before then.) */
+@supports (-webkit-touch-callout: none) {
+    body::after {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        z-index: 1;
+        background: var(--space);
+    }
+
+    .ribbon {
+        margin-top: 1px;
+    }
+}
+
 .column {
     width: 100%;
     max-width: 40rem;
