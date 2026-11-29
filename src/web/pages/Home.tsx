@@ -32,7 +32,7 @@ export function Home() {
                 <li>
                     <StepKey n={3} />
                     <h2>Send the link</h2>
-                    <p className="details">Each name opens on one device only, so if anyone peeks, it shows. Set the full results be revealed once Santa has been, if you like.</p>
+                    <p className="details">Each name opens on one device only, and each device opens one name, so if anyone peeks, it shows. Set the full results be revealed once Santa has been, if you like.</p>
                 </li>
             </ol>
         </Page>

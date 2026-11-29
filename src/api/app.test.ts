@@ -44,8 +44,8 @@ function setup() {
         const drawId = created.body.draws[0].id
         const ran = await setup.admin('POST', `/draws/${drawId}/run`)
         assert.equal(ran.status, 200, JSON.stringify(ran.body))
-        const reveal = (personId: string, deviceToken: string) =>
-            call<RevealResponse & ApiError>('POST', `/api/groups/${setup.id}/draws/${drawId}/reveal`, {personId, deviceToken})
+        const reveal = (personId: string, deviceToken: string, token?: string) =>
+            call<RevealResponse & ApiError>('POST', `/api/groups/${setup.id}/draws/${drawId}/reveal`, {personId, deviceToken}, {token})
         return {...setup, drawId, reveal}
     }
 
@@ -429,6 +429,43 @@ describe('API', () => {
             assert.equal(second.status, 200)
             assert.deepEqual(second.body.receivers, first.body.receivers)
             assert.equal((await reveal(as('Dad'), device(1))).status, 409)
+        })
+
+        it('opens just one name on each device', async () => {
+            const {drawn} = setup()
+            const {admin, as, reveal, drawId} = await drawn()
+            assert.equal((await reveal(as('Mum'), device(1))).status, 200)
+            const second = await reveal(as('Dad'), device(1))
+            assert.equal(second.status, 409)
+            assert.equal(second.body.error, 'one-per-device')
+            assert.match(second.body.message, /This device has already opened Mum's/)
+            // (and Dad's is still there for Dad)
+            assert.equal((await reveal(as('Dad'), device(2))).status, 200)
+            // It can still see the one it has
+            assert.equal((await reveal(as('Mum'), device(1))).status, 200)
+            // A name opened elsewhere says so, not that this device has one
+            assert.equal((await reveal(as('Dad'), device(1))).body.error, 'already-revealed')
+
+            // Once the organiser resets the one it has, it can open another
+            await admin('POST', `/draws/${drawId}/people/${as('Mum')}/reset`)
+            assert.equal((await reveal(as('Sue'), device(1))).status, 200)
+        })
+
+        it('lets the organiser, signed in, open more than one on a device', async () => {
+            const {drawn, group, call, setClock} = setup()
+            const {as, reveal, session} = await drawn()
+            assert.equal((await reveal(as('Mum'), device(1), session.token)).status, 200)
+            assert.equal((await reveal(as('Dad'), device(1), session.token)).status, 200)
+            // Another group's organiser doesn't count…
+            const other = await group()
+            assert.equal((await reveal(as('Sue'), device(1), other.session.token)).body.error, 'one-per-device')
+            // …nor does a session that's run out, or one signed out of
+            const out = await drawn()
+            await out.reveal(out.as('Mum'), device(1))
+            await call('DELETE', `/api/groups/${out.id}/sessions`, undefined, {token: out.session.token})
+            assert.equal((await out.reveal(out.as('Dad'), device(1), out.session.token)).body.error, 'one-per-device')
+            setClock('2026-11-23T12:00:00.000Z')
+            assert.equal((await reveal(as('Sue'), device(1), session.token)).body.error, 'one-per-device')
         })
 
         it("turns away people not in the draw, short tokens, and draws not yet drawn", async () => {

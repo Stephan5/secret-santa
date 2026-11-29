@@ -64,14 +64,17 @@ export function createApp(options: AppOptions): App {
         return {token, expiresAt}
     }
 
-    // The group, if the request carries a live admin session for it.
-    async function admin({request, params, now: at}: Context): Promise<GroupAggregate> {
+    // Whether the request carries a live admin session for the group.
+    async function signedIn({request, params, now: at}: Context): Promise<boolean> {
         const token = request.headers[adminTokenHeader]
         const session = token ? await store.getSession(sha256(token)) : null
-        if (!session || session.groupId !== params.groupId || new Date(session.expiresAt) <= at) {
-            throw new HttpError(401, 'unauthorized', 'Your organiser session has run out. Sign in again.')
-        }
-        return load(params.groupId)
+        return !!session && session.groupId === params.groupId && new Date(session.expiresAt) > at
+    }
+
+    // The group, if the request carries a live admin session for it.
+    async function admin(context: Context): Promise<GroupAggregate> {
+        if (!await signedIn(context)) throw new HttpError(401, 'unauthorized', 'Your organiser session has run out. Sign in again.')
+        return load(context.params.groupId)
     }
 
     function findDraw(aggregate: GroupAggregate, drawId: string): DrawRecord {
@@ -349,7 +352,8 @@ export function createApp(options: AppOptions): App {
             return view(aggregate.group.id, context.now)
         }],
 
-        ['POST', '/api/groups/:groupId/draws/:drawId/reveal', async ({params, body, now: at}) => {
+        ['POST', '/api/groups/:groupId/draws/:drawId/reveal', async context => {
+            const {params, body, now: at} = context
             const aggregate = await load(params.groupId)
             const found = findDraw(aggregate, params.drawId)
             if (found.status !== 'drawn') throw conflict("Names haven't been drawn yet.")
@@ -358,7 +362,20 @@ export function createApp(options: AppOptions): App {
             }
             const person = findPerson(aggregate, body.personId)
             const deviceToken = check.text(body.deviceToken, 'The device token', 200, {min: minDeviceToken})
-            const result = await store.reveal(aggregate.group.id, found.id, person.id, sha256(deviceToken), at.toISOString())
+            const deviceHash = sha256(deviceToken)
+            // One name a device, so nobody opens theirs and then someone
+            // else's (the organiser, signed in, excepted, to try it out). A
+            // name it already has, it can always see again; one opened
+            // elsewhere, the store turns away.
+            const inDraw = aggregate.pairings.filter(p => p.drawId === found.id)
+            const unopened = !inDraw.find(p => p.giverId === person.id)?.revealedAt
+            const openedHere = inDraw.find(p => p.giverId !== person.id && p.revealedAt && p.deviceHash === deviceHash)
+            if (unopened && openedHere && !await signedIn(context)) {
+                const theirs = aggregate.people.find(p => p.id === openedHere.giverId)?.name ?? 'someone else'
+                throw new HttpError(409, 'one-per-device',
+                    `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ask the group organiser to reset ${theirs}'s, then choose yours.`)
+            }
+            const result = await store.reveal(aggregate.group.id, found.id, person.id, deviceHash, at.toISOString())
             if (result.outcome === 'elsewhere') {
                 throw new HttpError(409, 'already-revealed',
                     `Someone's already opened ${person.name}'s on another device. If that wasn't ${person.name}, ask the group organiser to reset it.`)

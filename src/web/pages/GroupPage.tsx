@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import type {Draw, Group, Person} from '../../shared/api.ts'
-import {api, ApiFailure} from '../api.ts'
+import {adminSession, api, ApiFailure} from '../api.ts'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
 import {Slip} from '../components/Slip.tsx'
 import {deviceToken, forgetReveal, rememberReveal, revealedHere} from '../device.ts'
@@ -114,6 +114,9 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
     const [checkingHere, setCheckingHere] = useState(() => people.some(p => p.id === revealedHere(draw.id).at(-1)))
     const {remembered} = deviceToken()
     const here = revealedHere(draw.id)
+    // (signed in as the organiser in this tab, this device can open more
+    // than one name, to try it out)
+    const organiser = adminSession.get(groupId) !== null
     useEffect(() => onShown(shown !== null), [shown, onShown])
 
     // If this browser has opened a name in this draw before, show it again
@@ -192,13 +195,14 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
                             <span className="when-narrow">Show me</span>
                         </button>
                         <p className="hint">
-                            Each name opens on one device only. If yours says it's already been opened and it wasn't you,
-                            ask the group organiser to reset it.
+                            Each name opens on one device only, and each device opens one name. If yours says it's
+                            already been opened and it wasn't you, ask the group organiser to reset it.
                         </p>
+                        {organiser && <p className="hint">You're signed in as the organiser, so this device can open more than one.</p>}
                     </form>
                     <div className={`stack confirm ${layer('confirm')}`} inert={off('confirm')}>
                         <p className="confirm-question">You're <strong>{person?.name ?? longest(people)}</strong>?</p>
-                        <p className="hint">Once it's open, only this device will be able to see it.</p>
+                        <p className="hint">Once it's open, only this device will be able to see it{organiser ? '' : ", and it can't open anyone else's"}.</p>
                         <div className="row">
                             <button ref={yes} type="button" className="button button-primary" onClick={open} disabled={busy}>
                                 {busy ? 'Opening…' : 'Yes, show me'}
@@ -224,13 +228,17 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
             {shown && (
                 <>
                     {remembered
-                        ? <p className="muted center">This device will remember you, so you can come back any time to check.</p>
+                        ? <p className="muted center">This device will remember you, so you can come back if you forget.</p>
                         : <p className="warning center">This browser can't remember it (are you private browsing?), and it can't be opened again anywhere else, so screenshot it or write it down.</p>}
-                    <p className="center">
-                        <button type="button" className="link-button" onClick={() => { setShown(null); setChosen('') }}>
-                            Not {shown.person.name}? Choose another name
-                        </button>
-                    </p>
+                    {organiser
+                        ? (
+                            <p className="center">
+                                <button type="button" className="link-button" onClick={() => { setShown(null); setChosen('') }}>
+                                    Choose another name
+                                </button>
+                            </p>
+                        )
+                        : <></>}
                 </>
             )}
         </section>
