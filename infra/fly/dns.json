@@ -1,0 +1,14 @@
+{
+  "Comment": "santa.blakeslee.uk on Fly.io: the app in fly.toml",
+  "Changes": [
+    {
+      "Action": "CREATE",
+      "ResourceRecordSet": {
+        "Name": "santa.blakeslee.uk",
+        "Type": "CNAME",
+        "TTL": 300,
+        "ResourceRecords": [{"Value": "secret-santa-sorted.fly.dev"}]
+      }
+    }
+  ]
+}

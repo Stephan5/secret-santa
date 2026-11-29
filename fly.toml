@@ -1,0 +1,45 @@
+# Fly.io, while the AWS account can't run the Lambda or CloudFront: the
+# Dockerfile's Node server (src/api/server.ts), serving the site and the API,
+# on the same DynamoDB table in eu-west-2. See docs/fly.md.
+#
+# The app's name is global across Fly. CI and infra/dns.tf read it from
+# here; it's also in infra/fly/dns.json and docs/fly.md's commands.
+app = "secret-santa-sorted"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  TABLE_NAME = "secret-santa"
+  AWS_REGION = "eu-west-2"
+  # Fly's proxy sets this to the client's address, overwriting any the
+  # client sent, and is the only way in, so it can be trusted
+  CLIENT_IP_HEADER = "fly-client-ip"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # One machine, stopped when nobody's using it and started again by the
+  # proxy on the next request (a second or so): it costs next to nothing
+  # when idle
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  # (each organiser sign-in's password hash needs 128 MiB of its own)
+  memory = "512mb"

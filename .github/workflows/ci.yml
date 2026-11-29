@@ -66,6 +66,7 @@ jobs:
           path: |
             dist/
             dist-api/
+            dist-server/
           retention-days: 7
 
   terraform:
@@ -78,6 +79,8 @@ jobs:
       - run: terraform fmt -check -recursive infra
       - run: terraform -chdir=infra init -backend=false -lockfile=readonly -input=false
       - run: terraform -chdir=infra validate
+      # (both var.hosting's, against mocked providers)
+      - run: terraform -chdir=infra test
       - run: terraform -chdir=infra/bootstrap init -backend=false -lockfile=readonly -input=false
       - run: terraform -chdir=infra/bootstrap validate
 
@@ -85,13 +88,23 @@ jobs:
   # set up (the repository variables AWS_DEPLOY_ROLE_ARN and TF_STATE_BUCKET,
   # from the README's bootstrap steps). The role only trusts master's pushes
   # anyway.
+  #
+  # Where the site runs is the repository variable HOSTING: "aws" (S3, the
+  # Lambda and CloudFront: this job) or "fly" (the Node server on Fly.io:
+  # deploy-fly, below), while the AWS account can't make CloudFront
+  # distributions or run the Lambda. On Fly, nothing here runs Terraform
+  # against AWS at all. Unset, nothing's deployed. See docs/fly.md.
   deploy:
     needs: [test, terraform]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.AWS_DEPLOY_ROLE_ARN != ''
+      && vars.HOSTING == 'aws'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
+    env:
+      TF_VAR_hosting: aws
     steps:
       - uses: actions/checkout@v7
 
@@ -145,6 +158,40 @@ jobs:
           hash=$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$URL/api/groups" \
             -H 'content-type: application/json' -H "x-amz-content-sha256: $hash" --data "$body")
+          echo "POST /api/groups: $status"
+          test "$status" = 400
+          curl --fail --silent --show-error --output /dev/null "$URL/"
+
+  # The site and API on Fly.io (fly.toml, the Dockerfile), when HOSTING is
+  # "fly": the image is made from the build that was tested, by Fly's
+  # builder. Needs the repository secret FLY_API_TOKEN, a deploy token for
+  # the app (docs/fly.md).
+  deploy-fly:
+    needs: [test, terraform]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.HOSTING == 'fly'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      # (--ha=false: one machine is plenty, and half the cost)
+      - run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      # The app's own address, which works whatever the DNS is doing: a GET,
+      # a POST (a 400 for the empty name is the API answering), and the page
+      - name: Smoke test
+        run: |
+          URL="https://$(sed -n 's/^app = "\(.*\)"$/\1/p' fly.toml).fly.dev"
+          curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors "$URL/api/health"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$URL/api/groups" \
+            -H 'content-type: application/json' --data '{"name":""}')
           echo "POST /api/groups: $status"
           test "$status" = 400
           curl --fail --silent --show-error --output /dev/null "$URL/"

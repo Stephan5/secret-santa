@@ -1,6 +1,7 @@
 # The API: one Lambda (dist-api/, from npm run build) behind the
 # distribution at /api/*, and its DynamoDB table. See src/api/store/dynamo.ts
-# for what the table holds.
+# for what the table holds. The table's kept whatever var.hosting says (on
+# Fly the server uses it too); the Lambda is made only on AWS.
 
 resource "aws_dynamodb_table" "main" {
   name                        = var.name
@@ -80,19 +81,23 @@ resource "aws_iam_role_policy" "api" {
 }
 
 data "archive_file" "api" {
+  count = local.aws_only
+
   type        = "zip"
   source_dir  = "${path.module}/../dist-api"
   output_path = "${path.module}/.build/api.zip"
 }
 
 resource "aws_lambda_function" "api" {
+  count = local.aws_only
+
   function_name    = "${var.name}-api"
   role             = aws_iam_role.api.arn
   runtime          = "nodejs22.x"
   architectures    = ["arm64"]
   handler          = "index.handler"
-  filename         = data.archive_file.api.output_path
-  source_code_hash = data.archive_file.api.output_base64sha256
+  filename         = data.archive_file.api[0].output_path
+  source_code_hash = data.archive_file.api[0].output_base64sha256
   # (the admin password hash needs 128 MiB, and memory buys CPU, which
   # keeps signing in quick)
   memory_size = 1024
@@ -111,24 +116,30 @@ resource "aws_lambda_function" "api" {
 # Only CloudFront can call it: requests must be signed (AWS_IAM), and only
 # the distribution may sign them.
 resource "aws_lambda_function_url" "api" {
-  function_name      = aws_lambda_function.api.function_name
+  count = local.aws_only
+
+  function_name      = aws_lambda_function.api[0].function_name
   authorization_type = "AWS_IAM"
 }
 
 resource "aws_lambda_permission" "cloudfront_function_url" {
+  count = local.aws_only
+
   statement_id           = "CloudFrontInvokeFunctionUrl"
   action                 = "lambda:InvokeFunctionUrl"
-  function_name          = aws_lambda_function.api.function_name
+  function_name          = aws_lambda_function.api[0].function_name
   principal              = "cloudfront.amazonaws.com"
-  source_arn             = aws_cloudfront_distribution.site.arn
+  source_arn             = aws_cloudfront_distribution.site[0].arn
   function_url_auth_type = "AWS_IAM"
 }
 
 # (function URLs created since October 2025 need this as well)
 resource "aws_lambda_permission" "cloudfront_function" {
+  count = local.aws_only
+
   statement_id  = "CloudFrontInvokeFunction"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.api.function_name
+  function_name = aws_lambda_function.api[0].function_name
   principal     = "cloudfront.amazonaws.com"
-  source_arn    = aws_cloudfront_distribution.site.arn
+  source_arn    = aws_cloudfront_distribution.site[0].arn
 }

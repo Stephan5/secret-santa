@@ -1,22 +1,29 @@
 # One distribution: the site from S3, and /api/* from the Lambda's function
 # URL. Both origins are private, reached only through Origin Access Control,
-# and the browser sees one origin, so there's no CORS.
+# and the browser sees one origin, so there's no CORS. Made only on AWS
+# (var.hosting): none of it while the site's on Fly.
 
 locals {
   # (the same headers the local server adds: src/api/local-server.ts)
   security_headers = jsondecode(file("${path.module}/security-headers.json"))
-  api_domain       = trimsuffix(trimprefix(aws_lambda_function_url.api.function_url, "https://"), "/")
+  api_domain       = local.on_aws ? trimsuffix(trimprefix(aws_lambda_function_url.api[0].function_url, "https://"), "/") : null
 }
 
 data "aws_cloudfront_cache_policy" "optimized" {
+  count = local.aws_only
+
   name = "Managed-CachingOptimized"
 }
 
 data "aws_cloudfront_cache_policy" "disabled" {
+  count = local.aws_only
+
   name = "Managed-CachingDisabled"
 }
 
 resource "aws_cloudfront_origin_access_control" "site" {
+  count = local.aws_only
+
   name                              = "${var.name}-site"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
@@ -24,6 +31,8 @@ resource "aws_cloudfront_origin_access_control" "site" {
 }
 
 resource "aws_cloudfront_origin_access_control" "api" {
+  count = local.aws_only
+
   name                              = "${var.name}-api"
   origin_access_control_origin_type = "lambda"
   signing_behavior                  = "always"
@@ -31,6 +40,8 @@ resource "aws_cloudfront_origin_access_control" "api" {
 }
 
 resource "aws_cloudfront_function" "spa_rewrite" {
+  count = local.aws_only
+
   name    = "${var.name}-spa-rewrite"
   runtime = "cloudfront-js-2.0"
   publish = true
@@ -38,6 +49,8 @@ resource "aws_cloudfront_function" "spa_rewrite" {
 }
 
 resource "aws_cloudfront_response_headers_policy" "security" {
+  count = local.aws_only
+
   name = "${var.name}-security"
 
   security_headers_config {
@@ -82,6 +95,8 @@ resource "aws_cloudfront_response_headers_policy" "security" {
 # body's hash: CloudFront takes that itself, for its signature, and won't
 # have it in a policy.)
 resource "aws_cloudfront_origin_request_policy" "api" {
+  count = local.aws_only
+
   name = "${var.name}-api"
 
   cookies_config {
@@ -102,6 +117,8 @@ resource "aws_cloudfront_origin_request_policy" "api" {
 }
 
 resource "aws_cloudfront_distribution" "site" {
+  count = local.aws_only
+
   enabled             = true
   comment             = var.domain_name
   aliases             = [var.domain_name]
@@ -114,13 +131,13 @@ resource "aws_cloudfront_distribution" "site" {
   origin {
     origin_id                = "site"
     domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
-    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+    origin_access_control_id = aws_cloudfront_origin_access_control.site[0].id
   }
 
   origin {
     origin_id                = "api"
     domain_name              = local.api_domain
-    origin_access_control_id = aws_cloudfront_origin_access_control.api.id
+    origin_access_control_id = aws_cloudfront_origin_access_control.api[0].id
 
     custom_origin_config {
       http_port              = 80
@@ -136,12 +153,12 @@ resource "aws_cloudfront_distribution" "site" {
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized[0].id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security[0].id
 
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.spa_rewrite.arn
+      function_arn = aws_cloudfront_function.spa_rewrite[0].arn
     }
   }
 
@@ -152,9 +169,9 @@ resource "aws_cloudfront_distribution" "site" {
     allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
-    origin_request_policy_id   = aws_cloudfront_origin_request_policy.api.id
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled[0].id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.api[0].id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security[0].id
   }
 
   restrictions {
