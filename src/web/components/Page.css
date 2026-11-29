@@ -88,9 +88,19 @@ main.column {
     gap: 0.5rem;
     padding-top: 1.25rem;
     padding-bottom: 1.5rem;
+    /* (its divider, and the snow on it, as wide as the panels above, so
+       it stops short of the screen's edges on a phone too: the column's
+       padding made into margins) */
+    width: calc(100% - 2rem);
+    max-width: 38rem;
+    padding-inline: 0;
     border-top: 1px solid var(--line);
     font-size: 0.9rem;
     color: var(--muted);
+}
+
+.footer.column-wide {
+    max-width: 44rem;
 }
 
 /* As on blakeslee.uk: small, in the footer's colour, the name linked
