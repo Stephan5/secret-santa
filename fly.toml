@@ -4,7 +4,7 @@
 #
 # The app's name is global across Fly; infra/dns.tf reads it from here to
 # point santa.blakeslee.uk at <app>.fly.dev, so change it only here.
-app = "blakeslee-santa"
+app = "secret-santa-sorted"
 primary_region = "lhr"
 
 [build]

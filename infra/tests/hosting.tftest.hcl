@@ -59,7 +59,7 @@ run "on_fly" {
   }
 
   assert {
-    condition     = length(aws_route53_record.site) == 0 && aws_route53_record.fly[0].records == toset(["blakeslee-santa.fly.dev"])
+    condition     = length(aws_route53_record.site) == 0 && aws_route53_record.fly[0].records == toset(["secret-santa-sorted.fly.dev"])
     error_message = "On Fly, the site's name is a CNAME to the app in fly.toml."
   }
 

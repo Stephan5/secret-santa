@@ -31,10 +31,10 @@ fly auth login
 ```
 
 ```bash
-fly apps create blakeslee-santa
+fly apps create secret-santa-sorted
 ```
 
-App names are global on Fly. If `blakeslee-santa` is taken, pick another name and change `app` in `fly.toml`. That's the only place it's written down: Terraform and CI read it from there.
+App names are global on Fly. To use another name, change `app` in `fly.toml`. That's the only place the code reads it from: Terraform and CI both take it from there. The commands in this guide use `secret-santa-sorted`.
 
 ### 2. Give it access to the table
 
@@ -75,14 +75,14 @@ fly deploy --ha=false
 Check it's working and that it can reach the table:
 
 ```bash
-curl https://blakeslee-santa.fly.dev/api/health
+curl https://secret-santa-sorted.fly.dev/api/health
 ```
 
 ```bash
 fly logs
 ```
 
-Then open `https://blakeslee-santa.fly.dev`, start a test Secret Santa, sign in as its organiser and draw it. That exercises every kind of write the store makes. An `AccessDenied` in `fly logs` means the key or policy is wrong. "Region is missing" or `ResourceNotFoundException` means the `[env]` in `fly.toml` is. Give people `santa.blakeslee.uk` links, not `fly.dev` ones. The site builds its share links from the address you're on, and the browser that opens a name remembers it per address.
+Then open `https://secret-santa-sorted.fly.dev`, start a test Secret Santa, sign in as its organiser and draw it. That exercises every kind of write the store makes. An `AccessDenied` in `fly logs` means the key or policy is wrong. "Region is missing" or `ResourceNotFoundException` means the `[env]` in `fly.toml` is. Give people `santa.blakeslee.uk` links, not `fly.dev` ones. The site builds its share links from the address you're on, and the browser that opens a name remembers it per address.
 
 ### 4. Make Terraform forget the Lambda
 
@@ -138,7 +138,7 @@ Then:
 fly certs add santa.blakeslee.uk
 ```
 
-It lists the DNS records it wants. The CNAME to `blakeslee-santa.fly.dev` is the one Terraform makes in the next step. It may also offer an `_acme-challenge` CNAME, which lets it issue the certificate before the name points at it. That's only needed to avoid downtime when moving a live site, and `santa.blakeslee.uk` isn't live yet, so skip it.
+It lists the DNS records it wants. The CNAME to `secret-santa-sorted.fly.dev` is the one Terraform makes in the next step. It may also offer an `_acme-challenge` CNAME, which lets it issue the certificate before the name points at it. That's only needed to avoid downtime when moving a live site, and `santa.blakeslee.uk` isn't live yet, so skip it.
 
 ### 6. Hand it to CI
 
@@ -238,7 +238,7 @@ curl https://santa.blakeslee.uk/api/health
 Once you're happy, and resolvers have had time to forget the CNAME (it had a five-minute TTL):
 
 ```bash
-fly apps destroy blakeslee-santa
+fly apps destroy secret-santa-sorted
 ```
 
 - Delete the `FLY_API_TOKEN` secret from the repository's settings.
