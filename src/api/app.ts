@@ -2,17 +2,18 @@ import {
     adminTokenHeader,
     defaultRules,
     type CreateGroupResponse,
+    type RemoveFromDrawResponse,
     type RevealResponse,
     type Rules,
     type Session,
 } from '../shared/api.ts'
 import {limits} from '../shared/limits.ts'
-import {draw as drawNames, type Random} from './draw.ts'
+import {draw as drawNames, repair, type Random} from './draw.ts'
 import {badRequest, conflict, errorResponse, HttpError, json, notFound, type ApiRequest, type ApiResponse} from './http.ts'
 import {defaultPasswordCost, hashPassword, newGroupId, newId, newToken, sha256, verifyPassword, type PasswordCost} from './secrets.ts'
 import {ConflictError, type DrawRecord, type GroupAggregate, type PersonRecord, type Store} from './store/store.ts'
 import * as check from './validate.ts'
-import {groupView, impossibleMessage} from './views.ts'
+import {groupView, impossibleMessage, unkeptMessage} from './views.ts'
 
 // The API: routes, and what each one does. Pure apart from the store, the
 // clock and the randomness, which are passed in, so the tests can run it
@@ -91,6 +92,14 @@ export function createApp(options: AppOptions): App {
 
     const anyoneLooked = (aggregate: GroupAggregate, drawId: string) =>
         aggregate.pairings.some(p => p.drawId === drawId && p.revealedAt)
+
+    // The pairings of the last few draws (as many as the rules say to
+    // avoid repeating) other than this one, drawn before `before` if given.
+    const previousFor = (aggregate: GroupAggregate, draw: DrawRecord, before?: string) => aggregate.draws
+        .filter(d => d.id !== draw.id && d.status === 'drawn' && d.drawnAt && (!before || d.drawnAt < before))
+        .toSorted((a, b) => b.drawnAt!.localeCompare(a.drawnAt!))
+        .slice(0, aggregate.group.rules.avoidRecentDraws)
+        .map(d => aggregate.pairings.filter(p => p.drawId === d.id))
 
     // A list of people's names for a new group: unique, and each valid.
     function names(value: unknown): string[] {
@@ -316,19 +325,13 @@ export function createApp(options: AppOptions): App {
             const found = findDraw(aggregate, context.params.drawId)
             if (anyoneLooked(aggregate, found.id)) throw conflict("Someone has already opened theirs, so names can't be drawn again.")
             const {rules: groupRules} = aggregate.group
-            // The pairings of the last few draws before this one
-            const previous = aggregate.draws
-                .filter(d => d.id !== found.id && d.status === 'drawn' && d.drawnAt)
-                .toSorted((a, b) => b.drawnAt!.localeCompare(a.drawnAt!))
-                .slice(0, groupRules.avoidRecentDraws)
-                .map(d => aggregate.pairings.filter(p => p.drawId === d.id))
             const outcome = drawNames({
                 participantIds: found.participantIds,
                 giftsEach: found.giftsEach,
                 exclusions: groupRules.exclusions,
                 noSwaps: groupRules.noSwaps,
                 singleLoop: groupRules.singleLoop,
-                previous,
+                previous: previousFor(aggregate, found),
             }, {random})
             if (!outcome.ok) {
                 if (outcome.reason === 'too-few') {
@@ -382,7 +385,11 @@ export function createApp(options: AppOptions): App {
             }
             if (result.outcome === 'missing') throw notFound("That person isn't in this draw.")
             const receivers = result.pairing.receiverIds.map(id => findPerson(aggregate, id))
-            const response: RevealResponse = {receivers: receivers.map(({id, name}) => ({id, name})), revealedAt: result.pairing.revealedAt!}
+            const response: RevealResponse = {
+                receivers: receivers.map(({id, name}) => ({id, name})),
+                revealedAt: result.pairing.revealedAt!,
+                changedAt: result.pairing.changedAt ?? null,
+            }
             return json(200, response)
         }],
 
@@ -393,6 +400,60 @@ export function createApp(options: AppOptions): App {
             if (found.status !== 'drawn' || !found.participantIds.includes(person.id)) throw notFound(`${person.name} isn't in this draw.`)
             await store.resetReveal(aggregate.group.id, found.id, person.id)
             return view(aggregate.group.id, context.now)
+        }],
+
+        // Takes someone out of a draw that's been drawn, without drawing it
+        // all again: everyone who's opened theirs keeps who they've got,
+        // bar whoever was buying for them, and everyone else is drawn again
+        // (repair, in draw.ts). The rules are kept if they can be, and if
+        // they can't, it goes ahead anyway and says which weren't. Nothing
+        // in the response says whose changed: the organiser asks everyone
+        // who's opened theirs to look again.
+        ['DELETE', '/api/groups/:groupId/draws/:drawId/people/:personId', async context => {
+            const aggregate = await admin(context)
+            const found = findDraw(aggregate, context.params.drawId)
+            const person = findPerson(aggregate, context.params.personId)
+            if (!found.participantIds.includes(person.id)) throw notFound(`${person.name} isn't in this draw.`)
+            if (found.status !== 'drawn') throw conflict("Names haven't been drawn yet: untick them instead.")
+            const staying = found.participantIds.filter(id => id !== person.id)
+            const inDraw = aggregate.pairings.filter(p => p.drawId === found.id)
+            const {rules: groupRules} = aggregate.group
+            const outcome = repair({
+                participantIds: staying,
+                giftsEach: found.giftsEach,
+                exclusions: groupRules.exclusions,
+                noSwaps: groupRules.noSwaps,
+                singleLoop: groupRules.singleLoop,
+                previous: previousFor(aggregate, found, found.drawnAt ?? undefined),
+                current: inDraw,
+                opened: inDraw.filter(p => p.revealedAt).map(p => p.giverId),
+            }, {random})
+            if (!outcome.ok) {
+                const n = staying.length
+                throw conflict(outcome.reason === 'impossible'
+                    ? "Couldn't find a way to take them out. Try again, or undo the draw."
+                    : n < 2
+                        ? `Without ${person.name} there'd be nobody left to buy for. Delete the draw instead.`
+                        : `Without ${person.name} there'd be ${n} left, too few for each to buy for ${found.giftsEach}.`)
+            }
+            // (only those whose receivers are different, or in another order)
+            const pairings = outcome.pairings.flatMap(({giverId, receiverIds}) => {
+                const was = inDraw.find(p => p.giverId === giverId)!
+                if (receiverIds.join() === was.receiverIds.join()) return []
+                return [{giverId, receiverIds, revealedAt: was.revealedAt, changed: outcome.changed.includes(giverId)}]
+            })
+            await store.removeFromDraw(aggregate.group.id, found.id, {
+                personId: person.id,
+                expectedParticipantIds: found.participantIds,
+                participantIds: staying,
+                pairings,
+                now: context.now.toISOString(),
+            })
+            const response: RemoveFromDrawResponse = {
+                group: groupView(await load(aggregate.group.id), context.now),
+                warning: outcome.unkept.length ? unkeptMessage(outcome.unkept) : null,
+            }
+            return json(200, response)
         }],
     ]
 

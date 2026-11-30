@@ -27,7 +27,7 @@ import {
 //   pk G#<group>   sk GROUP                 name, password hash, rules…
 //                  sk PERSON#<person>       name, active
 //                  sk DRAW#<draw>           name, status, participants…
-//                  sk PAIR#<draw>#<giver>   receivers, revealedAt, deviceHash
+//                  sk PAIR#<draw>#<giver>   receivers, revealedAt, deviceHash, changedAt
 //   pk S#<token hash>  sk SESSION           admin sessions, expiring by TTL
 //   pk C#<key>         sk COUNTER           rate limit counters, likewise
 //
@@ -155,6 +155,7 @@ export class DynamoStore implements Store {
                 receiverIds: receiversOf(item),
                 revealedAt: (item.revealedAt as string | undefined) ?? null,
                 deviceHash: (item.deviceHash as string | undefined) ?? null,
+                changedAt: (item.changedAt as string | undefined) ?? null,
             })),
         }
     }
@@ -270,6 +271,34 @@ export class DynamoStore implements Store {
         ]})))
     }
 
+    async removeFromDraw(groupId: string, drawId: string, change: Parameters<Store['removeFromDraw']>[2]) {
+        await conflictOnFailedCondition(this.db.send(new TransactWriteCommand({TransactItems: [
+            {Update: {
+                TableName: this.table,
+                Key: keys.draw(groupId, drawId),
+                UpdateExpression: 'SET participantIds = :participantIds',
+                ConditionExpression: 'attribute_exists(pk) AND #status = :drawn AND participantIds = :expected',
+                ExpressionAttributeNames: {'#status': 'status'},
+                ExpressionAttributeValues: {':drawn': 'drawn', ':participantIds': change.participantIds, ':expected': change.expectedParticipantIds},
+            }},
+            {Delete: {TableName: this.table, Key: keys.pairing(groupId, drawId, change.personId)}},
+            ...change.pairings.map(({giverId, receiverIds, revealedAt, changed}): TransactItem => ({Update: {
+                TableName: this.table,
+                Key: keys.pairing(groupId, drawId, giverId),
+                UpdateExpression: changed ? 'SET receiverIds = :receiverIds, changedAt = :now' : 'SET receiverIds = :receiverIds',
+                // (revealed, or not, as it was read)
+                ConditionExpression: revealedAt
+                    ? 'attribute_exists(pk) AND revealedAt = :revealedAt'
+                    : 'attribute_exists(pk) AND attribute_not_exists(revealedAt)',
+                ExpressionAttributeValues: {
+                    ':receiverIds': receiverIds,
+                    ...(changed ? {':now': change.now} : {}),
+                    ...(revealedAt ? {':revealedAt': revealedAt} : {}),
+                },
+            }})),
+        ]})))
+    }
+
     async reveal(groupId: string, drawId: string, giverId: string, deviceHash: string, now: string): Promise<RevealResult> {
         try {
             const result = await this.db.send(new UpdateCommand({
@@ -290,6 +319,7 @@ export class DynamoStore implements Store {
                 receiverIds: receiversOf(item),
                 revealedAt: item.revealedAt as string,
                 deviceHash: item.deviceHash as string,
+                changedAt: (item.changedAt as string | undefined) ?? null,
             } satisfies PairingRecord}
         } catch (error) {
             if (error instanceof ConditionalCheckFailedException) {
@@ -300,7 +330,7 @@ export class DynamoStore implements Store {
     }
 
     async resetReveal(groupId: string, drawId: string, giverId: string) {
-        await this.update(keys.pairing(groupId, drawId, giverId), {revealedAt: null, deviceHash: null})
+        await this.update(keys.pairing(groupId, drawId, giverId), {revealedAt: null, deviceHash: null, changedAt: null})
     }
 
     async putSession(session: SessionRecord) {

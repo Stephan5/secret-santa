@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
-import type {Pairing} from '../shared/api.ts'
-import {draw, type DrawInput, type Random} from './draw.ts'
+import type {Pairing, RuleName} from '../shared/api.ts'
+import {draw, repair, type DrawInput, type Random} from './draw.ts'
 
 // A seeded generator (mulberry32), so a failure here can be replayed.
 function seeded(seed: number): Random {
@@ -401,5 +401,223 @@ describe('draw', () => {
         const outcome = draw(rules)
         assert.ok(outcome.ok)
         assert.equal(breaks(outcome.pairings, rules), null)
+    })
+})
+
+// The rules, some dropped
+function relaxed(rules: DrawInput, dropped: RuleName[]): DrawInput {
+    return {
+        ...rules,
+        exclusions: dropped.includes('exclusions') ? [] : rules.exclusions,
+        previous: dropped.includes('avoidRecentDraws') ? [] : rules.previous,
+        noSwaps: rules.noSwaps && !dropped.includes('noSwaps'),
+        singleLoop: rules.singleLoop && !dropped.includes('singleLoop'),
+    }
+}
+
+const allRules: RuleName[] = ['exclusions', 'avoidRecentDraws', 'noSwaps', 'singleLoop']
+const weight: Record<RuleName, number> = {exclusions: 8, avoidRecentDraws: 4, noSwaps: 2, singleLoop: 1}
+// Every set of rules to drop, least to lose first
+const dropOrder = Array.from({length: 16}, (_, mask) => allRules.filter((_, i) => mask & (1 << i)))
+    .toSorted((a, b) => a.reduce((sum, r) => sum + weight[r], 0) - b.reduce((sum, r) => sum + weight[r], 0))
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(id => b.includes(id))
+
+describe('repair', () => {
+    const loopOf = (ids: string[]) => ids.map((giverId, i) => ({giverId, receiverIds: [ids[(i + 1) % ids.length]]}))
+
+    it('needs at least two people left, and more than each buys for', () => {
+        const current = loopOf(['a', 'b', 'c'])
+        assert.deepEqual(repair({...input(['a']), current, opened: []}), {ok: false, reason: 'too-few'})
+        assert.deepEqual(repair({...input(['a', 'b'], {giftsEach: 2}), current, opened: []}), {ok: false, reason: 'too-few'})
+    })
+
+    it('changes only whoever was buying for them, when everyone else has opened theirs', () => {
+        // p0 → p1 → p2 → p3 → p4 → p0, and p2 leaves: p1 has to have p3
+        const ids = names(5)
+        const outcome = repair({...input(ids.filter(id => id !== 'p2')), current: loopOf(ids), opened: ids})
+        assert.deepEqual(outcome, {ok: true, unkept: [], changed: ['p1'], pairings: [
+            {giverId: 'p0', receiverIds: ['p1']},
+            {giverId: 'p1', receiverIds: ['p3']},
+            {giverId: 'p3', receiverIds: ['p4']},
+            {giverId: 'p4', receiverIds: ['p0']},
+        ]})
+    })
+
+    it("draws again those who haven't opened theirs, and says nothing of them", () => {
+        const ids = names(6)
+        const random = seeded(12)
+        for (let run = 0; run < 50; run++) {
+            const outcome = repair({...input(ids.slice(1)), current: loopOf(ids), opened: ['p2', 'p3']}, {random})
+            assert.ok(outcome.ok)
+            assert.deepEqual(outcome.changed, [])
+            assert.equal(breaks(outcome.pairings, input(ids.slice(1))), null)
+            assert.deepEqual(outcome.pairings.filter(p => ['p2', 'p3'].includes(p.giverId)), [
+                {giverId: 'p2', receiverIds: ['p3']},
+                {giverId: 'p3', receiverIds: ['p4']},
+            ])
+        }
+    })
+
+    it("drops a rule, and says so, when there's no other way", () => {
+        // p1 can only have p3, but they're a couple
+        const ids = names(4)
+        const rules = input(['p0', 'p1', 'p3'], {exclusions: [['p1', 'p3']], noSwaps: true})
+        const outcome = repair({...rules, current: loopOf(ids), opened: ids})
+        assert.ok(outcome.ok)
+        assert.deepEqual(outcome.unkept, ['exclusions'])
+        assert.deepEqual(outcome.pairings.find(p => p.giverId === 'p1'), {giverId: 'p1', receiverIds: ['p3']})
+    })
+
+    it("lets go of someone who's opened theirs only when it has to", () => {
+        // p0 and p1 have each other, p2 and p3 each other, and p1 leaves:
+        // p0 can't be left with only themselves, so p2 or p3 has to change
+        const current = [
+            {giverId: 'p0', receiverIds: ['p1']},
+            {giverId: 'p1', receiverIds: ['p0']},
+            {giverId: 'p2', receiverIds: ['p3']},
+            {giverId: 'p3', receiverIds: ['p2']},
+        ]
+        const rules = input(['p0', 'p2', 'p3'])
+        const random = seeded(13)
+        const seen = new Set<string>()
+        for (let run = 0; run < 40; run++) {
+            const outcome = repair({...rules, current, opened: ['p0', 'p1', 'p2', 'p3']}, {random})
+            assert.ok(outcome.ok)
+            assert.equal(breaks(outcome.pairings, rules), null)
+            assert.equal(outcome.changed.length, 2)
+            assert.ok(outcome.changed.includes('p0'))
+            seen.add(outcome.changed.join())
+        }
+        // (either of them, at random)
+        assert.equal(seen.size, 2)
+    })
+
+    // On hundreds of random groups small enough to brute-force: everyone
+    // who's opened theirs, and wasn't buying for whoever's leaving, is kept
+    // whenever they can be; and then the rules dropped are the least it
+    // could drop, and the rest are kept.
+    for (const [mode, attempts] of [['shuffling', undefined], ['searching', 0]] as const) {
+        it(`keeps who it can, and the most it can of the rules (${mode})`, () => {
+            const random = seeded(attempts === 0 ? 15 : 14)
+            let tried = 0
+            let dropped = 0
+            for (let run = 0; run < 1500; run++) {
+                const rules = randomInstance(random, 7)
+                const original = draw(rules, {random})
+                if (!original.ok || rules.participantIds.length < 3) continue
+                const ids = rules.participantIds
+                const leaving = ids[random(ids.length)]
+                const staying = ids.filter(id => id !== leaving)
+                const opened = staying.filter(() => random(3) > 0)
+                const before = new Map(original.pairings.map(p => [p.giverId, p.receiverIds]))
+                const keep = opened.filter(id => !before.get(id)!.includes(leaving))
+                const keeps = (pairings: Pairing[]) => keep.every(id => sameSet(pairings.find(p => p.giverId === id)!.receiverIds, before.get(id)!))
+                const after = {...rules, participantIds: staying}
+                const label = JSON.stringify({rules, original, leaving, opened})
+
+                const outcome = repair({...after, current: original.pairings, opened}, {random, attempts})
+                assert.ok(outcome.ok, label)
+                tried++
+                assert.equal(breaks(outcome.pairings, relaxed(after, allRules)), null, label)
+                for (const id of opened) {
+                    assert.equal(outcome.changed.includes(id), !sameSet(outcome.pairings.find(p => p.giverId === id)!.receiverIds, before.get(id)!), label)
+                }
+                const best = dropOrder.find(set => everyFit(relaxed(after, set)).some(keeps))
+                if (best === undefined) {
+                    // (nothing keeps them all, so someone else changes)
+                    assert.ok(outcome.changed.some(id => keep.includes(id)), label)
+                    continue
+                }
+                assert.ok(keeps(outcome.pairings), `didn't keep who it could: ${label}`)
+                assert.deepEqual(outcome.unkept.toSorted(), best.toSorted(), label)
+                assert.equal(breaks(outcome.pairings, relaxed(after, outcome.unkept)), null, label)
+                if (best.length) dropped++
+            }
+            // (enough of each to mean something)
+            assert.ok(tried > 500 && dropped > 20, `${tried} tried, ${dropped} dropping rules`)
+        })
+    }
+
+    it('with more than one each, keeps the others whoever was buying for them had', () => {
+        const random = seeded(16)
+        for (let run = 0; run < 300; run++) {
+            const giftsEach = 2 + random(2)
+            const ids = names(giftsEach + 2 + random(4))
+            const rules = input(ids, {giftsEach, noSwaps: random(2) === 0 && ids.length > 2 * giftsEach})
+            const original = draw(rules, {random})
+            assert.ok(original.ok)
+            const leaving = ids[random(ids.length)]
+            const staying = ids.filter(id => id !== leaving)
+            const opened = staying.filter(() => random(2) > 0)
+            const after = {...rules, participantIds: staying}
+            const outcome = repair({...after, current: original.pairings, opened}, {random})
+            const label = JSON.stringify({original, leaving, opened})
+            assert.ok(outcome.ok, label)
+            assert.equal(breaks(outcome.pairings, relaxed(after, outcome.unkept)), null, label)
+            for (const id of opened) {
+                const had: string[] = original.pairings.find(p => p.giverId === id)!.receiverIds
+                const has: string[] = outcome.pairings.find(p => p.giverId === id)!.receiverIds
+                assert.equal(outcome.changed.includes(id), !sameSet(has, had), label)
+            }
+        }
+    })
+
+    it('with more than one each, changes only those who were buying for them, when everyone else has opened theirs', () => {
+        // Two rounds, p0 → p1 → … → p5 → p0 and p0 → p2 → p4 → p1 → p5 →
+        // p3 → p0, and p3 leaves. p2 (who had p3 first) can't just have p4
+        // instead (they have them second already), nor p5 (who had p3
+        // second) p0, so they're drawn again, and nobody else who's opened
+        // theirs
+        const ids = names(6)
+        const second = ['p0', 'p2', 'p4', 'p1', 'p5', 'p3']
+        const current = ids.map((giverId, i) => ({giverId, receiverIds: [ids[(i + 1) % 6], second[(second.indexOf(giverId) + 1) % 6]]}))
+        const after = input(ids.filter(id => id !== 'p3'), {giftsEach: 2})
+        const random = seeded(19)
+        for (let run = 0; run < 30; run++) {
+            const outcome = repair({...after, current, opened: ids}, {random})
+            assert.ok(outcome.ok)
+            assert.equal(breaks(outcome.pairings, after), null)
+            assert.deepEqual(outcome.changed.toSorted(), ['p2', 'p5'])
+        }
+    })
+
+    it('picks every way of finishing it equally often', () => {
+        // p0 → p1 → p2 → p3 → p4 → p5 → p0, p5 leaves, p1 has opened theirs:
+        // p1 keeps p2, and the rest are any way that fits
+        const ids = names(6)
+        const after = input(ids.slice(0, 5))
+        const keeps = (pairings: Pairing[]) => sameSet(pairings.find(p => p.giverId === 'p1')!.receiverIds, ['p2'])
+        const fits = everyFit(after).filter(keeps)
+        const counts = new Map(fits.map(f => [key(f), 0]))
+        const random = seeded(17)
+        const runs = fits.length * 2000
+        for (let run = 0; run < runs; run++) {
+            const outcome = repair({...after, current: loopOf(ids), opened: ['p1']}, {random})
+            assert.ok(outcome.ok)
+            const k = key(outcome.pairings)
+            assert.ok(counts.has(k), `drew something that doesn't fit: ${k}`)
+            counts.set(k, counts.get(k)! + 1)
+        }
+        const chiSquared = [...counts.values()].reduce((sum, count) => sum + (count - 2000) ** 2 / 2000, 0)
+        const freedom = counts.size - 1
+        assert.ok(chiSquared < freedom + 5 * Math.sqrt(2 * freedom), `chi-squared ${chiSquared.toFixed(1)} over ${counts.size} draws`)
+    })
+
+    it('copes with a big group', () => {
+        // Fifty people in couples, three each, no swaps, a loop each round;
+        // one leaves, and half have opened theirs
+        const ids = names(50)
+        const exclusions: [string, string][] = []
+        for (let i = 0; i < 50; i += 2) exclusions.push([ids[i], ids[i + 1]])
+        const rules = input(ids, {giftsEach: 3, exclusions, noSwaps: true, singleLoop: true})
+        const random = seeded(18)
+        const original = draw(rules, {random})
+        assert.ok(original.ok)
+        const after = {...rules, participantIds: ids.slice(1)}
+        const outcome = repair({...after, current: original.pairings, opened: ids.filter((_, i) => i % 2 === 0)}, {random})
+        assert.ok(outcome.ok)
+        assert.deepEqual(outcome.unkept, [])
+        assert.equal(breaks(outcome.pairings, after), null)
     })
 })

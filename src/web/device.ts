@@ -40,6 +40,16 @@ export function rememberReveal(drawId: string, personId: string) {
     local.set(revealedKey(drawId), JSON.stringify([...ids, personId]))
 }
 
+// When this browser last saw each name it opened change (after someone was
+// taken out of the draw), so a change unfolds afresh just the once.
+const changeKey = (drawId: string, personId: string) => `santa.changed.${drawId}.${personId}`
+
+export const changeSeenHere = (drawId: string, personId: string) => local.get(changeKey(drawId, personId))
+
+export function rememberChangeSeen(drawId: string, personId: string, changedAt: string) {
+    local.set(changeKey(drawId, personId), changedAt)
+}
+
 export function forgetReveal(drawId: string, personId: string) {
     local.set(revealedKey(drawId), JSON.stringify(revealedHere(drawId).filter(id => id !== personId)))
 }

@@ -20,6 +20,12 @@ import type {Pairing, RuleName} from '../shared/api.ts'
 // miss them all, a randomised search finds one instead (not quite uniform,
 // but still random), or proves there's none, in which case the rules that
 // stand in the way are named.
+//
+// Taking someone out of a draw that's been drawn (repair, below) keeps
+// everyone who's opened theirs as they are, and draws the rest again: those
+// who haven't looked, and whoever was buying for whoever's leaving. The
+// rules are kept if they can be, but don't stop it: if they can't all be,
+// it drops the least of them it can, and says which.
 
 export type DrawInput = {
     participantIds: string[]
@@ -78,9 +84,12 @@ type Constraints = {
     giftsEach: number
     noSwaps: boolean
     singleLoop: boolean
+    // In a repair, pins[j][g]: who g buys for in round j, kept from before
+    // whatever the rules say, or -1 to draw again. Null in a draw.
+    pins: number[][] | null
 }
 
-function constraintsFor(input: DrawInput): Constraints {
+function constraintsFor(input: DrawInput, pins: number[][] | null = null): Constraints {
     const index = new Map(input.participantIds.map((id, i) => [id, i]))
     const n = index.size
     const allowed = Array.from({length: n}, (_, g) => Array.from({length: n}, (_, r) => g !== r))
@@ -100,22 +109,57 @@ function constraintsFor(input: DrawInput): Constraints {
             }
         }
     }
-    return {allowed, giftsEach: input.giftsEach, noSwaps: input.noSwaps, singleLoop: input.singleLoop}
+    return {allowed, giftsEach: input.giftsEach, noSwaps: input.noSwaps, singleLoop: input.singleLoop, pins}
 }
 
 const grid = (n: number) => Array.from({length: n}, () => new Array<boolean>(n).fill(false))
+
+const pinned = ({pins}: Constraints, j: number, g: number) => pins !== null && pins[j][g] !== -1
+
+// Who buys for whom before anything's drawn: in a repair, those kept.
+function startingUsed(constraints: Constraints, n: number): boolean[][] {
+    const used = grid(n)
+    for (const round of constraints.pins ?? []) round.forEach((r, g) => { if (r !== -1) used[g][r] = true })
+    return used
+}
+
+// How many more each giver is to buy for, and each receiver to be bought
+// for, in the rounds from `from` on (less any kept).
+function slotsFrom(constraints: Constraints, n: number, from: number): {need: number[], capacity: number[]} {
+    const need = new Array<number>(n).fill(0)
+    const capacity = new Array<number>(n).fill(0)
+    for (let j = from; j < constraints.giftsEach; j++) {
+        const received = new Array<boolean>(n).fill(false)
+        for (let g = 0; g < n; g++) if (pinned(constraints, j, g)) received[constraints.pins![j][g]] = true
+        for (let i = 0; i < n; i++) {
+            if (!pinned(constraints, j, i)) need[i]++
+            if (!received[i]) capacity[i]++
+        }
+    }
+    return {need, capacity}
+}
+
+// Is the round one loop through everyone?
+function oneLoop(round: number[]): boolean {
+    let at = 0
+    for (let step = 1; step < round.length; step++) {
+        at = round[at]
+        if (at === 0) return false
+    }
+    return true
+}
 
 // May g buy for r in another round, given used[g][r]: who already buys for
 // whom in the rounds so far?
 const open = ({allowed, noSwaps}: Constraints, used: boolean[][], g: number, r: number) =>
     allowed[g][r] && !used[g][r] && !(noSwaps && used[r][g])
 
-// Could everyone buy for, and be bought for by, `more` more people, given
-// those so far? (By counts alone: whether the rounds can be laid out as
-// loops, or without swaps between two people both new, isn't checked. A
-// flow, by augmenting paths: at most a few dozen people, so it's quick.)
-function roomFor(constraints: Constraints, used: boolean[][], more: number): boolean {
-    if (more === 0) return true
+// Could each giver buy for need[g] more people, each bought for by at most
+// capacity[r] more, given those so far? (By counts alone: whether the
+// rounds can be laid out as loops, or without swaps between two people both
+// new, isn't checked. A flow, by augmenting paths: at most a few dozen
+// people, so it's quick.)
+function roomFor(constraints: Constraints, used: boolean[][], {need, capacity}: {need: number[], capacity: number[]}): boolean {
     const n = used.length
     const flow = grid(n)
     const into = new Array<number>(n).fill(0)
@@ -124,7 +168,7 @@ function roomFor(constraints: Constraints, used: boolean[][], more: number): boo
         for (let r = 0; r < n; r++) {
             if (seen[r] || flow[g][r] || !open(constraints, used, g, r)) continue
             seen[r] = true
-            if (into[r] < more) {
+            if (into[r] < capacity[r]) {
                 flow[g][r] = true
                 into[r]++
                 return true
@@ -140,30 +184,24 @@ function roomFor(constraints: Constraints, used: boolean[][], more: number): boo
         return false
     }
     for (let g = 0; g < n; g++) {
-        for (let k = 0; k < more; k++) {
+        for (let k = 0; k < need[g]; k++) {
             if (!augment(g, new Array<boolean>(n).fill(false), new Array<boolean>(n).fill(false))) return false
         }
     }
     return true
 }
 
-// Does round (round[g] the receiver for giver g) fit, given the rounds
-// before it?
-function fits(round: number[], used: boolean[][], constraints: Constraints): boolean {
+// Does round j (round[g] the receiver for giver g) fit, given the rounds
+// before it? (Those kept aren't held to the rules, only those drawn.)
+function fits(round: number[], j: number, used: boolean[][], constraints: Constraints): boolean {
     const n = round.length
     for (let g = 0; g < n; g++) {
+        if (pinned(constraints, j, g)) continue
         const r = round[g]
         if (!open(constraints, used, g, r)) return false
         if (constraints.noSwaps && round[r] === g) return false
     }
-    if (constraints.singleLoop) {
-        let at = 0
-        for (let step = 1; step < n; step++) {
-            at = round[at]
-            if (at === 0) return false
-        }
-    }
-    return true
+    return !constraints.singleLoop || oneLoop(round)
 }
 
 function shuffled(n: number, random: Random): number[] {
@@ -175,8 +213,19 @@ function shuffled(n: number, random: Random): number[] {
     return items
 }
 
-function shuffledRound(n: number, singleLoop: boolean, random: Random): number[] {
-    if (!singleLoop) return shuffled(n, random)
+function shuffledRound(n: number, constraints: Constraints, j: number, random: Random): number[] {
+    // In a repair, those kept, and the rest at random: every way of
+    // finishing it equally likely
+    if (constraints.pins) {
+        const round = [...constraints.pins[j]]
+        const kept = new Set(round)
+        const receivers = Array.from({length: n}, (_, r) => r).filter(r => !kept.has(r))
+        const order = shuffled(receivers.length, random)
+        let next = 0
+        for (let g = 0; g < n; g++) if (round[g] === -1) round[g] = receivers[order[next++]]
+        return round
+    }
+    if (!constraints.singleLoop) return shuffled(n, random)
     // A random order, each buying for the next: every loop equally likely
     // (each comes up once for each of its n rotations).
     const order = shuffled(n, random)
@@ -188,19 +237,19 @@ function shuffledRound(n: number, singleLoop: boolean, random: Random): number[]
 function sample(n: number, constraints: Constraints, random: Random, attempts: number): number[][] | null {
     const {giftsEach} = constraints
     // (no point shuffling if someone hasn't enough people they may buy for)
-    if (!roomFor(constraints, grid(n), giftsEach)) return null
+    if (!roomFor(constraints, startingUsed(constraints, n), slotsFrom(constraints, n, 0))) return null
     // (with more than one round, a round that keeps missing may be because
     // of those before it, so after a while it starts again)
     const perRound = giftsEach === 1 ? attempts : Math.ceil(attempts / 10)
     let left = attempts
     while (left > 0) {
         const rounds: number[][] = []
-        const used = grid(n)
+        const used = startingUsed(constraints, n)
         while (rounds.length < giftsEach && left > 0) {
             let found: number[] | null = null
             for (let tries = 0; tries < perRound && left > 0 && !found; tries++, left--) {
-                const round = shuffledRound(n, constraints.singleLoop, random)
-                if (fits(round, used, constraints)) found = round
+                const round = shuffledRound(n, constraints, rounds.length, random)
+                if (fits(round, rounds.length, used, constraints)) found = round
             }
             if (!found) break
             rounds.push(found)
@@ -217,12 +266,18 @@ class GaveUp extends Error {}
 // first, and dropping any branch that leaves the rest of the givers in the
 // round no way to all be matched, or the rounds after it no room.
 // Shuffles the options with random, or takes them in order without it.
+// In a repair, starts from those kept.
 function search(n: number, constraints: Constraints, random: Random | null, budget: number): number[][] | null {
     const {giftsEach, singleLoop} = constraints
-    const rounds = Array.from({length: giftsEach}, () => new Array<number>(n).fill(-1))
-    const taken = Array.from({length: giftsEach}, () => new Array<boolean>(n).fill(false))
-    // used[g][r]: does g buy for r, in any round so far?
-    const used = grid(n)
+    const rounds = Array.from({length: giftsEach}, (_, j) => constraints.pins ? [...constraints.pins[j]] : new Array<number>(n).fill(-1))
+    const taken = rounds.map(round => {
+        const row = new Array<boolean>(n).fill(false)
+        for (const r of round) if (r !== -1) row[r] = true
+        return row
+    })
+    const keptIn = rounds.map(round => round.filter(r => r !== -1).length)
+    // used[g][r]: does g buy for r, in any round so far (or kept)?
+    const used = startingUsed(constraints, n)
     let steps = 0
 
     const free = (j: number, g: number, r: number) => !taken[j][r] && open(constraints, used, g, r)
@@ -262,8 +317,11 @@ function search(n: number, constraints: Constraints, random: Random | null, budg
     function step(j: number, assigned: number): boolean {
         if (++steps > budget) throw new GaveUp()
         if (assigned === n) {
+            // (no short loop can close through a new pair, but those kept
+            // could make one between them)
+            if (singleLoop && constraints.pins && !oneLoop(rounds[j])) return false
             if (j + 1 === giftsEach) return true
-            return roomFor(constraints, used, giftsEach - j - 1) && step(j + 1, 0)
+            return roomFor(constraints, used, slotsFrom(constraints, n, j + 1)) && step(j + 1, keptIn[j + 1])
         }
         let giver = -1
         let options: number[] = []
@@ -290,7 +348,7 @@ function search(n: number, constraints: Constraints, random: Random | null, budg
         return false
     }
 
-    return step(0, 0) ? rounds : null
+    return step(0, keptIn[0]) ? rounds : null
 }
 
 function searchFor(n: number, constraints: Constraints, random: Random | null, budget: number): number[][] | null {
@@ -302,22 +360,36 @@ function searchFor(n: number, constraints: Constraints, random: Random | null, b
     }
 }
 
-const possible = (input: DrawInput, budget: number) =>
-    searchFor(input.participantIds.length, constraintsFor(input), null, budget) !== null
+const possible = (input: DrawInput, budget: number, pins: number[][] | null = null) =>
+    searchFor(input.participantIds.length, constraintsFor(input, pins), null, budget) !== null
+
+// The rules that make any difference to these people
+function rulesInPlay(input: DrawInput): RuleName[] {
+    const ids = new Set(input.participantIds)
+    const inDraw = (a: string, b: string) => ids.has(a) && ids.has(b)
+    const active: [RuleName, boolean][] = [
+        ['exclusions', input.exclusions.some(([a, b]) => inDraw(a, b))],
+        ['avoidRecentDraws', input.previous.some(pairings => pairings.some(p => p.receiverIds.some(r => inDraw(p.giverId, r))))],
+        ['noSwaps', input.noSwaps],
+        ['singleLoop', input.singleLoop],
+    ]
+    return active.filter(([, on]) => on).map(([rule]) => rule)
+}
+
+function without(input: DrawInput, rules: RuleName[]): DrawInput {
+    const relaxed = {...input}
+    for (const rule of rules) {
+        if (rule === 'exclusions') relaxed.exclusions = []
+        if (rule === 'avoidRecentDraws') relaxed.previous = []
+        if (rule === 'noSwaps') relaxed.noSwaps = false
+        if (rule === 'singleLoop') relaxed.singleLoop = false
+    }
+    return relaxed
+}
 
 // Which rules, each dropped on its own, would let a draw through?
 function blockersFor(input: DrawInput, budget: number): RuleName[] {
-    const ids = new Set(input.participantIds)
-    const inDraw = (a: string, b: string) => ids.has(a) && ids.has(b)
-    const relaxations: [RuleName, boolean, DrawInput][] = [
-        ['exclusions', input.exclusions.some(([a, b]) => inDraw(a, b)), {...input, exclusions: []}],
-        ['avoidRecentDraws', input.previous.some(pairings => pairings.some(p => p.receiverIds.some(r => inDraw(p.giverId, r)))), {...input, previous: []}],
-        ['noSwaps', input.noSwaps, {...input, noSwaps: false}],
-        ['singleLoop', input.singleLoop, {...input, singleLoop: false}],
-    ]
-    return relaxations
-        .filter(([, active, relaxed]) => active && possible(relaxed, budget))
-        .map(([rule]) => rule)
+    return rulesInPlay(input).filter(rule => possible(without(input, [rule]), budget))
 }
 
 // With more than one each, the most each could buy for instead, if any.
@@ -326,4 +398,80 @@ function fewerGiftsFor(input: DrawInput, budget: number): number | null {
         if (possible({...input, giftsEach}, budget)) return giftsEach
     }
     return null
+}
+
+export type RepairInput = DrawInput & {
+    // participantIds: everyone staying in the draw.
+    // The draw as it was, round by round (each giver's first receiver,
+    // their second…), whoever's leaving included.
+    current: Pairing[]
+    // Who has opened theirs, and so is kept as they are if at all possible
+    opened: string[]
+}
+
+export type RepairOutcome =
+    // changed: those who'd opened theirs and now have someone else.
+    // unkept: the rules that couldn't all be kept for those drawn again.
+    | {ok: true, pairings: Pairing[], changed: string[], unkept: RuleName[]}
+    | {ok: false, reason: 'too-few'}
+    // (only if the search gives up, there being always a draw of no rules)
+    | {ok: false, reason: 'impossible'}
+
+// The rules a repair would rather keep, weighted so that it would sooner
+// drop all the lesser ones than one greater: a couple never buying for each
+// other above all, then not repeating, then no swaps, then one loop.
+const importance: Record<RuleName, number> = {exclusions: 8, avoidRecentDraws: 4, noSwaps: 2, singleLoop: 1}
+
+// Sets of rules to drop, the least to lose first, starting with none.
+function droppable(rules: RuleName[]): RuleName[][] {
+    const sets = Array.from({length: 2 ** rules.length}, (_, mask) => rules.filter((_, i) => mask & (1 << i)))
+    const weight = (set: RuleName[]) => set.reduce((sum, rule) => sum + importance[rule], 0)
+    return sets.toSorted((a, b) => weight(a) - weight(b))
+}
+
+// After someone's taken out of a draw: everyone who's opened theirs kept,
+// and everyone else drawn again, with the rules if they can be. Only if
+// that can't be done even with no rules at all (someone who's opened theirs
+// was the only one left for someone, say) does it let go of those who've
+// opened theirs, one at a time, at random, until it can: first whoever was
+// buying for whoever's leaving (letting go of the others they had), then
+// anyone else.
+export function repair(input: RepairInput, options: DrawOptions = {}): RepairOutcome {
+    const {random = cryptoRandom, attempts = 20_000, budget = 200_000} = options
+    const ids = input.participantIds
+    const n = ids.length
+    const k = input.giftsEach
+    if (n < 2 || n <= k) return {ok: false, reason: 'too-few'}
+
+    const index = new Map(ids.map((id, i) => [id, i]))
+    const before = new Map(input.current.map(p => [p.giverId, p.receiverIds]))
+    const opened = ids.filter(id => input.opened.includes(id))
+    // Those to let go of, if it comes to it: first whoever was buying for
+    // whoever's leaving, whose is changing anyway, then the rest
+    const affected = (id: string) => before.get(id)?.some(r => !index.has(r)) ?? true
+    const inTurn = (some: string[]) => shuffled(some.length, random).map(i => some[i])
+    const lettingGo = [...inTurn(opened.filter(affected)), ...inTurn(opened.filter(id => !affected(id)))]
+    const sets = droppable(rulesInPlay(input))
+
+    for (let released = 0; released <= lettingGo.length; released++) {
+        const kept = new Set(lettingGo.slice(released))
+        const pins = Array.from({length: k}, (_, j) => ids.map(giverId => {
+            if (!kept.has(giverId)) return -1
+            const receiver = before.get(giverId)?.[j]
+            return receiver === undefined ? -1 : index.get(receiver) ?? -1
+        }))
+        if (!possible(without(input, sets.at(-1)!), budget, pins)) continue
+        for (const unkept of sets) {
+            const constraints = constraintsFor(without(input, unkept), pins)
+            const rounds = sample(n, constraints, random, attempts) ?? searchFor(n, constraints, random, budget)
+            if (!rounds) continue
+            const pairings = ids.map((giverId, g) => ({giverId, receiverIds: rounds.map(round => ids[round[g]])}))
+            const same = (a: string[], b: string[]) => a.length === b.length && a.every(id => b.includes(id))
+            const changed = pairings
+                .filter(p => opened.includes(p.giverId) && !same(p.receiverIds, before.get(p.giverId) ?? []))
+                .map(p => p.giverId)
+            return {ok: true, pairings, changed, unkept}
+        }
+    }
+    return {ok: false, reason: 'impossible'}
 }

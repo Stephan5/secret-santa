@@ -6,6 +6,7 @@ import {
     type CreateGroupResponse,
     type ErrorCode,
     type Group,
+    type RemoveFromDrawResponse,
     type RevealResponse,
     type RuleName,
     type Rules,
@@ -96,6 +97,8 @@ export function adminApi(groupId: string, token: string) {
         runDraw: (drawId: string) => call('POST', `/draws/${drawId}/run`),
         undoDraw: (drawId: string) => call('POST', `/draws/${drawId}/undo`),
         resetReveal: (drawId: string, personId: string) => call('POST', `/draws/${drawId}/people/${personId}/reset`),
+        // (with the group, a warning if the rules couldn't all be kept)
+        removeFromDraw: (drawId: string, personId: string) => call<RemoveFromDrawResponse>('DELETE', `/draws/${drawId}/people/${personId}`),
     }
 }
 

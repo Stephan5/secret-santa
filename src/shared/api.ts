@@ -78,7 +78,12 @@ export type UpdatePersonRequest = {name?: string, active?: boolean}
 export type CreateDrawRequest = {name: string, participantIds: string[], giftsEach?: number, resultsVisibleFrom: string | null}
 export type UpdateDrawRequest = {name?: string, participantIds?: string[], giftsEach?: number, resultsVisibleFrom?: string | null}
 export type RevealRequest = {personId: string, deviceToken: string}
-export type RevealResponse = {receivers: {id: string, name: string}[], revealedAt: string}
+// changedAt: when who it's for last changed, after it was opened, because
+// someone was taken out of the draw. Null if it hasn't.
+export type RevealResponse = {receivers: {id: string, name: string}[], revealedAt: string, changedAt: string | null}
+// warning: the rules that couldn't all be kept for those drawn again, in
+// words, if any
+export type RemoveFromDrawResponse = {group: Group, warning: string | null}
 
 export type ErrorCode =
     | 'bad-request'
