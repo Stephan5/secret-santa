@@ -531,6 +531,46 @@ input[type='checkbox'] {
     cursor: not-allowed;
 }
 
+/* The organiser's actions on a name, a rule or a draw's names: small keys,
+   like the front page's numbered ones (Page.css's .step-key), coloured by
+   what they do: violet to change, gold to reset, red to take out, green to
+   put back. */
+.key {
+    font: inherit;
+    font-family: var(--friendly);
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1.2;
+    padding: 0.3rem 0.7rem 0.35rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--tinsel-violet);
+    color: var(--space);
+    box-shadow: inset 0 0.1rem 0 rgb(255 255 255 / 0.3), inset 0 -0.18rem 0 rgb(0 0 0 / 0.3);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.key-violet { background: var(--tinsel-violet); }
+.key-gold { background: var(--tinsel-gold); }
+.key-red { background: var(--tinsel-red); }
+.key-green { background: var(--tinsel-green); }
+
+.key:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+/* (pressed in) */
+.key:active:not(:disabled) {
+    translate: 0 0.06rem;
+    box-shadow: inset 0 0.15rem 0.25rem rgb(0 0 0 / 0.35);
+}
+
+.key:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 /* Notes */
 
 .error-note,
@@ -607,8 +647,16 @@ input[type='checkbox'] {
 
 .actions {
     display: inline-flex;
-    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
     align-items: center;
+}
+
+/* (a little apart from the keys beside it) */
+.actions .looked,
+.actions .muted {
+    margin-right: 0.25rem;
 }
 
 .looked {

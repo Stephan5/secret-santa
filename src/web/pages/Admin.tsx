@@ -152,7 +152,7 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
         return (
             <div className="title-row">
                 <h1>{group.name}</h1>
-                <button type="button" className="link-button" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
+                <button type="button" className="key key-violet" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
             </div>
         )
     }
@@ -246,8 +246,8 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
                             <>
                                 <span className="person-name">{person.name}</span>
                                 <span className="actions">
-                                    <button type="button" className="link-button" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
-                                    <button type="button" className="link-button" onClick={() => startRemoving(person)} disabled={busy || leaving === person.id}
+                                    <button type="button" className="key key-violet" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
+                                    <button type="button" className="key key-red" onClick={() => startRemoving(person)} disabled={busy || leaving === person.id}
                                         aria-label={`Take ${person.name} out of the hat`}>Take out</button>
                                 </span>
                                 {leaving === person.id && <Leaving person={person} draws={drawsWith(group, person)} busy={busy}
@@ -273,7 +273,7 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
                         {removed.map(person => (
                             <li key={person.id}>
                                 <span className="person-name muted">{person.name}</span>
-                                <button type="button" className="link-button" disabled={busy}
+                                <button type="button" className="key key-green" disabled={busy}
                                     onClick={() => act(() => client.updatePerson(person.id, {active: true}))}>Put back</button>
                             </li>
                         ))}
@@ -333,7 +333,7 @@ function RulesSection({group, setGroup, client, signedOut}: SectionProps) {
                         {rules.exclusions.map(([a, b]) => (
                             <li key={`${a}-${b}`}>
                                 <span className="person-name">{nameOf(a)} &amp; {nameOf(b)}</span>
-                                <button type="button" className="link-button" disabled={busy}
+                                <button type="button" className="key key-red" disabled={busy}
                                     aria-label={`Let ${nameOf(a)} and ${nameOf(b)} draw each other`}
                                     onClick={() => save({exclusions: rules.exclusions.filter(([x, y]) => !(x === a && y === b))})}>Remove</button>
                             </li>
@@ -610,13 +610,13 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
                                     <span className="actions">
                                         <span className={looked ? 'looked' : 'muted'}>{looked ? 'Opened' : 'Not yet'}</span>
                                         {looked && (
-                                            <button type="button" className="link-button" disabled={busy}
+                                            <button type="button" className="key key-gold" disabled={busy}
                                                 aria-label={`Reset ${nameOf(id)}`}
                                                 onClick={() => confirm(`Reset ${nameOf(id)}'s? Whoever opened it loses it, and it can be opened again on any device.`)
                                                     && act(() => client.resetReveal(draw.id, id))}>Reset</button>
                                         )}
                                         {canTakeOut(draw) && (
-                                            <button type="button" className="link-button" disabled={busy}
+                                            <button type="button" className="key key-red" disabled={busy}
                                                 aria-label={`Take ${nameOf(id)} out of the ${draw.name} draw`}
                                                 onClick={() => takeOut(id)}>Take out</button>
                                         )}
