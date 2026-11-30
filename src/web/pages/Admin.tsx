@@ -290,20 +290,23 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
 function Leaving({person, draws, busy, onChoose, onCancel}: {person: Person, draws: {pending: Draw[], drawn: Draw[]}, busy: boolean, onChoose: (fromDrawn: Draw[]) => void, onCancel: () => void}) {
     const drawn = listOf(draws.drawn.map(d => d.name))
     const several = draws.drawn.length > 1
+    const pending = listOf(draws.pending.map(d => d.name))
     return (
         <div className="leaving stack" role="group" aria-label={`Taking ${person.name} out`}>
             <p>
-                {person.name}'s in the {drawn} draw{several ? 's' : ''}, already drawn. Take them out
-                of {several ? 'those' : 'it'} too, so whoever was buying for them gets someone else? Or leave them
-                in for this one.
-                {draws.pending.length > 0 && ` Either way, they'll come out of the ${listOf(draws.pending.map(d => d.name))} draw, which hasn't been drawn yet.`}
+                {person.name} is in the {drawn} draw{several ? 's' : ''}, and names have already been drawn.
+            </p>
+            <p>
+                Remove them from both the hat and the draw{several ? 's' : ''}, and whoever was buying for them will
+                get someone else. Or take them out just going forward, and they'll stay in {drawn}.
+                {draws.pending.length > 0 && ` Either way, they'll come out of the ${pending} draw, which hasn't been drawn yet.`}
             </p>
             <div className="row">
                 <button type="button" className="button button-small button-primary" disabled={busy} onClick={() => onChoose(draws.drawn)}>
-                    Out of {drawn} too
+                    Remove from both
                 </button>
                 <button type="button" className="button button-small" disabled={busy} onClick={() => onChoose([])}>
-                    Leave them in {several ? 'those' : 'it'}
+                    Just going forward
                 </button>
                 <button type="button" className="button button-small button-quiet" disabled={busy} onClick={onCancel}>Cancel</button>
             </div>

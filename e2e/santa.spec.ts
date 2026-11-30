@@ -265,8 +265,8 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     // Left in this year's: out of the hat, still in the draw
     await page.getByRole('button', {name: 'Take Gran out of the hat'}).click()
     const asking = page.getByRole('group', {name: 'Taking Gran out'})
-    await expect(asking).toContainText("Gran's in the 2026 draw, already drawn.")
-    await asking.getByRole('button', {name: 'Leave them in it'}).click()
+    await expect(asking).toContainText('Gran is in the 2026 draw, and names have already been drawn.')
+    await asking.getByRole('button', {name: 'Just going forward'}).click()
     await expect(asking).toHaveCount(0)
     await expect(page.getByText('Taken out (1)')).toBeVisible()
     await expect(draw.locator('.person-name', {hasText: 'Gran'})).toBeVisible()
@@ -278,7 +278,7 @@ test('taking someone out of the hat offers to take them out of a draw that has b
 
     // Out of the draw too
     await page.getByRole('button', {name: 'Take Tom out of the hat'}).click()
-    await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Out of 2026 too'}).click()
+    await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Remove from both'}).click()
     await expect(page.getByText('Taken out (2)')).toBeVisible()
     await expect(draw.locator('.person-name', {hasText: 'Tom'})).toHaveCount(0)
     await expect(draw.getByText("Tom's out. Ask everyone who's already opened theirs to look again")).toBeVisible()
