@@ -103,6 +103,10 @@ type SectionProps = {group: Group, setGroup: (group: Group) => void, client: Adm
 function Organiser(props: SectionProps) {
     const {group, client, signedOut} = props
     const link = `${location.origin}${paths.group(group.id)}`
+    // Who was last taken out of a drawn draw, from the names in the hat or
+    // the draw itself, to say on the draw what to do next (here, not in the
+    // draw's card, which starts afresh when who's in it changes)
+    const [removals, setRemovals] = useState<Removal[]>([])
 
     async function signOut() {
         await client.signOut().catch(() => {})
@@ -126,9 +130,9 @@ function Organiser(props: SectionProps) {
                 </p>
             </section>
 
-            <People {...props} />
+            <People {...props} onRemoved={setRemovals} />
             <RulesSection {...props} />
-            <Draws {...props} />
+            <Draws {...props} removals={removals} onRemoved={setRemovals} />
 
             <p className="organiser-link">
                 <Link href={paths.group(group.id)}>See the page everyone else sees</Link>
@@ -165,23 +169,59 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
     )
 }
 
-function People({group, setGroup, client, signedOut}: SectionProps) {
+// The draws still to be drawn someone's in, which they'd block if they left
+// the hat but not those, and the drawn ones they're in that are still going
+// (their results not out yet), that could do without them.
+function drawsWith(group: Group, person: Person) {
+    const theirs = group.draws.filter(d => d.participantIds.includes(person.id))
+    return {
+        pending: theirs.filter(d => d.status === 'pending'),
+        drawn: theirs.filter(d => d.status === 'drawn' && d.results === null && canTakeOut(d)),
+    }
+}
+
+// (leaving at least two, and more than each buys for)
+const canTakeOut = (draw: Draw) => draw.participantIds.length - 1 >= Math.max(2, draw.giftsEach + 1)
+
+function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & {onRemoved: (removals: Removal[]) => void}) {
     const [name, setName] = useState('')
     const [renaming, setRenaming] = useState<{id: string, name: string} | null>(null)
+    // Someone in a draw that's been drawn, whose organiser's being asked
+    // whether to take them out of that too
+    const [leaving, setLeaving] = useState<string | null>(null)
     const {act, busy, error} = useAction(setGroup, signedOut)
     const active = group.people.filter(p => p.active)
     const removed = group.people.filter(p => !p.active)
 
-    async function remove(person: Person) {
-        // Out of any draw still to be drawn first, which they'd otherwise block
-        const pending = group.draws.filter(d => d.status === 'pending' && d.participantIds.includes(person.id))
-        if (pending.length && !confirm(`${person.name} is in the ${listOf(pending.map(d => d.name))} draw, which hasn't been drawn yet. Take them out of that too?`)) return
-        await act(async () => {
+    // Out of the hat, and of any draw still to be drawn, and of those drawn
+    // given.
+    async function remove(person: Person, fromDrawn: Draw[]) {
+        const {pending} = drawsWith(group, person)
+        const done = await act(async () => {
             for (const draw of pending) {
                 await client.updateDraw(draw.id, {participantIds: draw.participantIds.filter(id => id !== person.id)})
             }
+            const removals: Removal[] = []
+            for (const draw of fromDrawn) {
+                const {warning} = await client.removeFromDraw(draw.id, person.id)
+                removals.push({drawId: draw.id, name: person.name, warning})
+            }
+            if (removals.length) onRemoved(removals)
             return client.updatePerson(person.id, {active: false})
         })
+        if (done) setLeaving(null)
+    }
+
+    // In a drawn draw, asks (in the list) whether to take them out of that
+    // too; otherwise, just checks about any still to be drawn.
+    function startRemoving(person: Person) {
+        const {pending, drawn} = drawsWith(group, person)
+        if (drawn.length) {
+            setLeaving(person.id)
+            return
+        }
+        if (pending.length && !confirm(`${person.name} is in the ${listOf(pending.map(d => d.name))} draw, which hasn't been drawn yet. Take them out of that too?`)) return
+        void remove(person, [])
     }
 
     return (
@@ -207,9 +247,11 @@ function People({group, setGroup, client, signedOut}: SectionProps) {
                                 <span className="person-name">{person.name}</span>
                                 <span className="actions">
                                     <button type="button" className="link-button" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
-                                    <button type="button" className="link-button" onClick={() => remove(person)} disabled={busy}
+                                    <button type="button" className="link-button" onClick={() => startRemoving(person)} disabled={busy || leaving === person.id}
                                         aria-label={`Take ${person.name} out of the hat`}>Take out</button>
                                 </span>
+                                {leaving === person.id && <Leaving person={person} draws={drawsWith(group, person)} busy={busy}
+                                    onChoose={fromDrawn => remove(person, fromDrawn)} onCancel={() => setLeaving(null)} />}
                             </>
                         )}
                     </li>
@@ -239,6 +281,33 @@ function People({group, setGroup, client, signedOut}: SectionProps) {
                 </details>
             )}
         </section>
+    )
+}
+
+// Taking someone out of the hat who's in a draw that's been drawn and is
+// still going: out of that too (whoever was buying for them getting someone
+// else), or left in it, still buying and bought for this time.
+function Leaving({person, draws, busy, onChoose, onCancel}: {person: Person, draws: {pending: Draw[], drawn: Draw[]}, busy: boolean, onChoose: (fromDrawn: Draw[]) => void, onCancel: () => void}) {
+    const drawn = listOf(draws.drawn.map(d => d.name))
+    const several = draws.drawn.length > 1
+    return (
+        <div className="leaving stack" role="group" aria-label={`Taking ${person.name} out`}>
+            <p>
+                {person.name}'s in the {drawn} draw{several ? 's' : ''}, already drawn. Take them out
+                of {several ? 'those' : 'it'} too, so whoever was buying for them gets someone else? Or leave them
+                in for this one.
+                {draws.pending.length > 0 && ` Either way, they'll come out of the ${listOf(draws.pending.map(d => d.name))} draw, which hasn't been drawn yet.`}
+            </p>
+            <div className="row">
+                <button type="button" className="button button-small button-primary" disabled={busy} onClick={() => onChoose(draws.drawn)}>
+                    Out of {drawn} too
+                </button>
+                <button type="button" className="button button-small" disabled={busy} onClick={() => onChoose([])}>
+                    Leave them in {several ? 'those' : 'it'}
+                </button>
+                <button type="button" className="button button-small button-quiet" disabled={busy} onClick={onCancel}>Cancel</button>
+            </div>
+        </div>
     )
 }
 
@@ -333,7 +402,7 @@ function nextDrawName(group: Group): string {
     return String(year)
 }
 
-function Draws(props: SectionProps) {
+function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Removal[], onRemoved: (removals: Removal[]) => void}) {
     const {group, setGroup, client, signedOut} = props
     const active = group.people.filter(p => p.active)
     const [creating, setCreating] = useState(group.draws.length === 0)
@@ -345,9 +414,6 @@ function Draws(props: SectionProps) {
     const [visibleFrom, setVisibleFrom] = useState('')
     const [giftsEach, setGiftsEach] = useState(1)
     const {act, busy, error} = useAction(setGroup, signedOut)
-    // Who was last taken out of a drawn draw, to say what to do next (here,
-    // not in the draw's card, which starts afresh when who's in it changes)
-    const [removal, setRemoval] = useState<Removal | null>(null)
 
     function startCreating() {
         setName(nextDrawName(group))
@@ -399,7 +465,7 @@ function Draws(props: SectionProps) {
             {/* (keyed on what its form holds, so it starts afresh when that changes underneath it) */}
             {group.draws.map((draw, i) => (
                 <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw} colour={drawColour(group.draws.length - 1 - i)}
-                    removal={removal?.drawId === draw.id ? removal : null} onRemoved={setRemoval} />
+                    removal={removals.find(r => r.drawId === draw.id) ?? null} onRemoved={removal => onRemoved([removal])} />
             ))}
         </section>
     )
@@ -485,8 +551,6 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
     const giftsChanged = pending && giftsEach !== draw.giftsEach
     const changed = participantsChanged || giftsChanged
     const visibleChanged = fromLocalInput(visibleFrom) !== draw.resultsVisibleFrom
-    // (leaving at least two, and more than each buys for)
-    const canTakeOut = draw.participantIds.length - 1 >= Math.max(2, draw.giftsEach + 1)
 
     // Someone dropping out, once names have been drawn: whoever was buying
     // for them gets someone else, and so may anyone who hasn't opened
@@ -551,7 +615,7 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
                                                 onClick={() => confirm(`Reset ${nameOf(id)}'s? Whoever opened it loses it, and it can be opened again on any device.`)
                                                     && act(() => client.resetReveal(draw.id, id))}>Reset</button>
                                         )}
-                                        {canTakeOut && (
+                                        {canTakeOut(draw) && (
                                             <button type="button" className="link-button" disabled={busy}
                                                 aria-label={`Take ${nameOf(id)} out of the ${draw.name} draw`}
                                                 onClick={() => takeOut(id)}>Take out</button>

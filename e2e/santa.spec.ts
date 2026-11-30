@@ -254,3 +254,37 @@ test('someone drops out after names are drawn, and only whoever had them gets so
     }
     expect(errors).toEqual([])
 })
+
+test('taking someone out of the hat offers to take them out of a draw that has been drawn too', async ({page, browser, request}) => {
+    const {group} = await makeDrawnGroup(request, ['Mum', 'Dad', 'Sue', 'Gran', 'Tom'])
+    const mum = await openName(browser, group.id, 'Mum')
+    const errors = trackErrors(page)
+    await signIn(page, group.id)
+    const draw = page.locator('.draw-card')
+
+    // Left in this year's: out of the hat, still in the draw
+    await page.getByRole('button', {name: 'Take Gran out of the hat'}).click()
+    const asking = page.getByRole('group', {name: 'Taking Gran out'})
+    await expect(asking).toContainText("Gran's in the 2026 draw, already drawn.")
+    await asking.getByRole('button', {name: 'Leave them in it'}).click()
+    await expect(asking).toHaveCount(0)
+    await expect(page.getByText('Taken out (1)')).toBeVisible()
+    await expect(draw.locator('.person-name', {hasText: 'Gran'})).toBeVisible()
+
+    // Cancelled: nothing happens
+    await page.getByRole('button', {name: 'Take Tom out of the hat'}).click()
+    await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Cancel'}).click()
+    await expect(page.getByText('Taken out (1)')).toBeVisible()
+
+    // Out of the draw too
+    await page.getByRole('button', {name: 'Take Tom out of the hat'}).click()
+    await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Out of 2026 too'}).click()
+    await expect(page.getByText('Taken out (2)')).toBeVisible()
+    await expect(draw.locator('.person-name', {hasText: 'Tom'})).toHaveCount(0)
+    await expect(draw.getByText("Tom's out. Ask everyone who's already opened theirs to look again")).toBeVisible()
+    await expect(draw.getByText('1 of 4 people have opened theirs.')).toBeVisible()
+
+    expect(errors).toEqual([])
+    expect(mum.errors).toEqual([])
+    await mum.context.close()
+})

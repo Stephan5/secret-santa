@@ -593,6 +593,13 @@ input[type='checkbox'] {
     border-bottom: 0;
 }
 
+/* (asking, under someone in the list, what taking them out should do) */
+.people .leaving {
+    flex-basis: 100%;
+    gap: 0.6rem;
+    padding: 0.25rem 0 0.35rem;
+}
+
 .person-name {
     font-weight: 500;
     overflow-wrap: anywhere;
