@@ -518,9 +518,10 @@ function GiftsEach({value, onChange, people, disabled = false}: {value: number, 
     )
 }
 
-// (noon on Christmas Day and Boxing Day this year, as the page loaded)
-const christmas = `${new Date().getFullYear()}-12-25T12:00`
-const boxingDay = `${new Date().getFullYear()}-12-26T12:00`
+// (9pm on Christmas Day and Boxing Day this year, as the page loaded: once
+// the presents are open)
+const christmas = `${new Date().getFullYear()}-12-25T21:00`
+const boxingDay = `${new Date().getFullYear()}-12-26T21:00`
 
 function VisibleFrom({value, onChange}: {value: string, onChange: (value: string) => void}) {
     return (
