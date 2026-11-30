@@ -45,6 +45,9 @@ export type PairingRecord = {
     revealedAt: string | null
     // A hash of the token of the browser it was revealed in
     deviceHash: string | null
+    // When who it's for changed after it was revealed (someone having been
+    // taken out of the draw), to tell whoever looks again
+    changedAt: string | null
 }
 
 export type GroupAggregate = {
@@ -95,10 +98,26 @@ export interface Store {
     undoDraw(groupId: string, drawId: string, giverIds: string[]): Promise<void>
     // Fails with ConflictError if anybody has revealed.
     deleteDraw(groupId: string, drawId: string, giverIds: string[]): Promise<void>
+    // Takes someone out of a drawn draw, all at once: the draw left with
+    // participantIds, their pairing deleted, and the pairings given
+    // rewritten, those `changed` marked changed at `now` (those revealed
+    // whose receivers are different, not merely in another order).
+    // Fails with ConflictError unless the draw is drawn and has the
+    // participants it was read with, and each pairing given is revealed or
+    // not as it was read (`revealedAt`, null for not), so nothing's
+    // rewritten under someone looking at it.
+    removeFromDraw(groupId: string, drawId: string, change: {
+        personId: string
+        expectedParticipantIds: string[]
+        participantIds: string[]
+        pairings: {giverId: string, receiverIds: string[], revealedAt: string | null, changed: boolean}[]
+        now: string
+    }): Promise<void>
 
     // Reveals a pairing to a browser: the first to ask gets it, and keeps
     // it; any other gets 'elsewhere'.
     reveal(groupId: string, drawId: string, giverId: string, deviceHash: string, now: string): Promise<RevealResult>
+    // (forgetting it changed, too: whoever opens it next sees it new)
     resetReveal(groupId: string, drawId: string, giverId: string): Promise<void>
 
     putSession(session: SessionRecord): Promise<void>

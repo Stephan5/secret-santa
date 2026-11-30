@@ -345,6 +345,9 @@ function Draws(props: SectionProps) {
     const [visibleFrom, setVisibleFrom] = useState('')
     const [giftsEach, setGiftsEach] = useState(1)
     const {act, busy, error} = useAction(setGroup, signedOut)
+    // Who was last taken out of a drawn draw, to say what to do next (here,
+    // not in the draw's card, which starts afresh when who's in it changes)
+    const [removal, setRemoval] = useState<Removal | null>(null)
 
     function startCreating() {
         setName(nextDrawName(group))
@@ -395,7 +398,8 @@ function Draws(props: SectionProps) {
             )}
             {/* (keyed on what its form holds, so it starts afresh when that changes underneath it) */}
             {group.draws.map((draw, i) => (
-                <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw} colour={drawColour(group.draws.length - 1 - i)} />
+                <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw} colour={drawColour(group.draws.length - 1 - i)}
+                    removal={removal?.drawId === draw.id ? removal : null} onRemoved={setRemoval} />
             ))}
         </section>
     )
@@ -464,7 +468,9 @@ function VisibleFrom({value, onChange}: {value: string, onChange: (value: string
     )
 }
 
-function DrawCard({group, setGroup, client, signedOut, draw, colour}: SectionProps & {draw: Draw, colour: string}) {
+type Removal = {drawId: string, name: string, warning: string | null}
+
+function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, onRemoved}: SectionProps & {draw: Draw, colour: string, removal: Removal | null, onRemoved: (removal: Removal) => void}) {
     const {act, busy, error} = useAction(setGroup, signedOut)
     const [chosen, setChosen] = useState(() => new Set(draw.participantIds))
     const [visibleFrom, setVisibleFrom] = useState(() => toLocalInput(draw.resultsVisibleFrom))
@@ -479,6 +485,21 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour}: SectionPro
     const giftsChanged = pending && giftsEach !== draw.giftsEach
     const changed = participantsChanged || giftsChanged
     const visibleChanged = fromLocalInput(visibleFrom) !== draw.resultsVisibleFrom
+    // (leaving at least two, and more than each buys for)
+    const canTakeOut = draw.participantIds.length - 1 >= Math.max(2, draw.giftsEach + 1)
+
+    // Someone dropping out, once names have been drawn: whoever was buying
+    // for them gets someone else, and so may anyone who hasn't opened
+    // theirs, but nobody else who has, unless there's no other way.
+    async function takeOut(id: string) {
+        const name = nameOf(id)
+        if (!confirm(`Take ${name} out of the ${draw.name} draw? Whoever was buying for ${name} will get someone else. Nobody else who's opened theirs will, unless there's no other way.`)) return
+        await act(async () => {
+            const {group: next, warning} = await client.removeFromDraw(draw.id, id)
+            onRemoved({drawId: draw.id, name, warning})
+            return next
+        })
+    }
 
     return (
         <article className={`card ${colour} stack draw-card`}>
@@ -530,11 +551,27 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour}: SectionPro
                                                 onClick={() => confirm(`Reset ${nameOf(id)}'s? Whoever opened it loses it, and it can be opened again on any device.`)
                                                     && act(() => client.resetReveal(draw.id, id))}>Reset</button>
                                         )}
+                                        {canTakeOut && (
+                                            <button type="button" className="link-button" disabled={busy}
+                                                aria-label={`Take ${nameOf(id)} out of the ${draw.name} draw`}
+                                                onClick={() => takeOut(id)}>Take out</button>
+                                        )}
                                     </span>
                                 </li>
                             )
                         })}
                     </ul>
+                    {removal && (
+                        <>
+                            <p className="hint" role="status">
+                                {removal.name}'s out.{' '}
+                                {draw.revealedIds.length > 0
+                                    ? "Ask everyone who's already opened theirs to look again, on the same device: if theirs has changed, it'll say so."
+                                    : "Nobody else has opened theirs yet, so there's nobody to tell."}
+                            </p>
+                            {removal.warning && <p className="warning">{removal.warning}</p>}
+                        </>
+                    )}
                     {nobodyLooked ? (
                         <>
                             <div className="row">
@@ -548,7 +585,11 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour}: SectionPro
                             <p className="hint">Undo the draw to change who's in it{draw.giftsEach > 1 ? ', or how many each buys for' : ''}.</p>
                         </>
                     ) : (
-                        <p className="hint">Someone has opened theirs, so this draw can't be drawn again or deleted. If someone opened the wrong one, reset it.</p>
+                        <p className="hint">
+                            Someone has opened theirs, so this draw can't be drawn again or deleted. If someone opened
+                            the wrong one, reset it. If someone drops out, take them out: whoever was buying for them
+                            gets someone else.
+                        </p>
                     )}
                 </>
             )}

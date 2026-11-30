@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
-import type {ApiError, CreateGroupResponse, Group, Pairing, RevealResponse, Rules, Session} from '../shared/api.ts'
+import type {ApiError, CreateGroupResponse, Group, Pairing, RemoveFromDrawResponse, RevealResponse, Rules, Session} from '../shared/api.ts'
 import {createApp} from './app.ts'
 import {MemoryStore} from './store/memory.ts'
 
@@ -494,6 +494,115 @@ describe('API', () => {
             const {results} = (await call<Group>('GET', `/api/groups/${id}`)).body.draws[0]
             assert.equal(results!.length, 3)
             assert.deepEqual(results!.find(r => r.giverId === as('Mum'))!.receiverIds, mum.receivers.map(r => r.id))
+        })
+    })
+
+    describe('taking someone out of a drawn draw', () => {
+        const family = ['Mum', 'Dad', 'Sue', 'Gran', 'Tom']
+
+        // A drawn draw of five, everyone's opened on their own device, and
+        // who each has
+        async function allOpened() {
+            const {drawn} = setup()
+            const draw = await drawn(family)
+            const has = new Map<string, string>()
+            for (const [i, name] of family.entries()) {
+                const {body} = await draw.reveal(draw.as(name), device(i))
+                has.set(name, body.receivers[0].name)
+            }
+            const giverOf = (name: string) => [...has].find(([, r]) => r === name)![0]
+            // Someone who isn't swapping with whoever has them (there's
+            // always someone, with five), so whoever has them can just
+            // have who they had
+            const unswapped = family.find(name => giverOf(name) !== has.get(name))!
+            const remove = (name: string) => draw.admin<RemoveFromDrawResponse & ApiError>('DELETE', `/draws/${draw.drawId}/people/${draw.as(name)}`)
+            return {...draw, has, giverOf, unswapped, remove}
+        }
+
+        it('gives whoever was buying for them someone else, and nobody else who has looked', async () => {
+            const {as, has, giverOf, unswapped: leaving, remove, reveal} = await allOpened()
+            const giver = giverOf(leaving)
+            const removed = await remove(leaving)
+            assert.equal(removed.status, 200)
+            assert.equal(removed.body.warning, null)
+            const [draw] = removed.body.group.draws
+            assert.deepEqual(draw.participantIds, family.filter(n => n !== leaving).map(as))
+            // (still opened, all of them: nothing says whose changed)
+            assert.deepEqual(draw.revealedIds.toSorted(), family.filter(n => n !== leaving).map(as).toSorted())
+
+            for (const [i, name] of family.entries()) {
+                if (name === leaving) continue
+                const {status, body} = await reveal(as(name), device(i))
+                assert.equal(status, 200)
+                if (name === giver) {
+                    // Who they had
+                    assert.deepEqual(body.receivers.map(r => r.name), [has.get(leaving)])
+                    assert.match(body.changedAt!, /^2026-11-22T12:00:00\.\d{3}Z$/)
+                } else {
+                    assert.deepEqual(body.receivers.map(r => r.name), [has.get(name)])
+                    assert.equal(body.changedAt, null)
+                }
+            }
+        })
+
+        it("draws again those who haven't looked", async () => {
+            const {drawn} = setup()
+            const {as, admin, drawId, reveal} = await drawn(family)
+            const {body: mum} = await reveal(as('Mum'), device(1))
+            const leaving = family.find(n => n !== 'Mum' && n !== mum.receivers[0].name)!
+            const removed = await admin<RemoveFromDrawResponse>('DELETE', `/draws/${drawId}/people/${as(leaving)}`)
+            assert.equal(removed.status, 200)
+            const again = await reveal(as('Mum'), device(1))
+            assert.deepEqual(again.body.receivers, mum.receivers)
+            assert.equal(again.body.changedAt, null)
+            // Everyone left has someone left
+            for (const [i, name] of family.entries()) {
+                if (name === 'Mum' || name === leaving) continue
+                const {body} = await reveal(as(name), device(10 + i))
+                assert.ok(!body.receivers.some(r => r.name === leaving || r.name === name))
+            }
+        })
+
+        it("goes ahead when the rules can't be kept, and says which", async () => {
+            const {as, admin, giverOf, has, unswapped: leaving, remove, reveal} = await allOpened()
+            // Whoever has them can only have who they have, but now they're a couple
+            const giver = giverOf(leaving)
+            const {body: g} = await admin('GET', '')
+            assert.equal((await admin('PATCH', '', {rules: {...g.rules, exclusions: [[as(giver), as(has.get(leaving)!)]]}})).status, 200)
+            const removed = await remove(leaving)
+            assert.equal(removed.status, 200)
+            assert.equal(removed.body.warning, 'To make it work, the "Never draw each other" pairs couldn\'t be kept for everyone this time.')
+            const {body} = await reveal(as(giver), device(family.indexOf(giver)))
+            assert.deepEqual(body.receivers.map(r => r.name), [has.get(leaving)])
+        })
+
+        it('checks it can', async () => {
+            const {call, drawn, group} = setup()
+            const {id, as, admin, drawId} = await drawn()
+            // Only the organiser
+            assert.equal((await call('DELETE', `/api/groups/${id}/draws/${drawId}/people/${as('Mum')}`)).status, 401)
+            assert.equal((await admin('DELETE', `/draws/${drawId}/people/nobody`)).status, 404)
+            assert.equal((await admin('DELETE', `/draws/nope/people/${as('Mum')}`)).status, 404)
+            // Leaving two: fine. Then one: too few
+            assert.equal((await admin('DELETE', `/draws/${drawId}/people/${as('Mum')}`)).status, 200)
+            assert.equal((await admin('DELETE', `/draws/${drawId}/people/${as('Mum')}`)).status, 404)
+            const tooFew = await admin<ApiError>('DELETE', `/draws/${drawId}/people/${as('Dad')}`)
+            assert.equal(tooFew.status, 409)
+            assert.match(tooFew.body.message, /nobody left/)
+            // Not from a draw still to be drawn
+            const pending = await group()
+            const {body} = await pending.admin('POST', '/draws', {name: '2026', participantIds: [pending.as('Mum'), pending.as('Dad'), pending.as('Sue')], resultsVisibleFrom: null})
+            const notYet = await pending.admin<ApiError>('DELETE', `/draws/${body.draws[0].id}/people/${pending.as('Mum')}`)
+            assert.equal(notYet.status, 409)
+        })
+
+        it('forgets it changed once the organiser resets it', async () => {
+            const {admin, as, drawId, giverOf, unswapped: leaving, remove, reveal} = await allOpened()
+            const giver = giverOf(leaving)
+            await remove(leaving)
+            await admin('POST', `/draws/${drawId}/people/${as(giver)}/reset`)
+            const {body} = await reveal(as(giver), device(99))
+            assert.equal(body.changedAt, null)
         })
     })
 

@@ -48,6 +48,14 @@ const ruleLabels: Record<RuleName, string> = {
     singleLoop: 'the "One big loop" rule',
 }
 
+// After someone's taken out of a drawn draw, the rules that couldn't all be
+// kept for those drawn again.
+export function unkeptMessage(unkept: RuleName[]): string {
+    const labels = unkept.map(rule => ruleLabels[rule])
+    const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`
+    return `To make it work, ${list} couldn't be kept for everyone this time.`
+}
+
 // fewerGifts: with more than one each, the most each could buy for with the
 // rules as they are, if any.
 export function impossibleMessage(blockers: RuleName[], fewerGifts: number | null = null): string {

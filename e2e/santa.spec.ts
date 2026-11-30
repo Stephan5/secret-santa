@@ -218,3 +218,39 @@ test("doesn't scroll sideways on a phone, even as the slip unfolds", async ({bro
     }
     await context.close()
 })
+
+test('someone drops out after names are drawn, and only whoever had them gets someone else', async ({page, browser, request}) => {
+    const people = ['Mum', 'Dad', 'Sue', 'Gran', 'Tom']
+    const {group} = await makeDrawnGroup(request, people)
+    const opened = new Map<string, Awaited<ReturnType<typeof openName>>>()
+    for (const name of people) opened.set(name, await openName(browser, group.id, name))
+    const giverOf = (name: string) => [...opened].find(([, o]) => o.receiver === name)![0]
+    // (someone not swapping with whoever has them, so that one can simply
+    // have who they had)
+    const leaving = people.find(name => giverOf(name) !== opened.get(name)!.receiver)!
+    const giver = giverOf(leaving)
+
+    const errors = trackErrors(page)
+    await signIn(page, group.id)
+    page.once('dialog', dialog => dialog.accept())
+    await page.getByRole('button', {name: `Take ${leaving} out of the 2026 draw`}).click()
+    await expect(page.getByText(`${leaving}'s out. Ask everyone who's already opened theirs to look again`)).toBeVisible()
+    await expect(page.getByText('4 of 4 people have opened theirs.')).toBeVisible()
+
+    // Whoever had them, looking again, has who they had
+    const theirs = opened.get(giver)!
+    await theirs.page.reload()
+    await expect(theirs.page.locator('.slip-name')).toHaveText(opened.get(leaving)!.receiver)
+    await expect(theirs.page.getByText(/^Change of plan: someone dropped out/)).toBeVisible()
+    // Anyone else, the same as before, and nothing said
+    const other = people.find(name => name !== leaving && name !== giver)!
+    await opened.get(other)!.page.reload()
+    await expect(opened.get(other)!.page.locator('.slip-name')).toHaveText(opened.get(other)!.receiver)
+    await expect(opened.get(other)!.page.getByText(/Change of plan/)).toHaveCount(0)
+
+    for (const o of opened.values()) {
+        expect(o.errors).toEqual([])
+        await o.context.close()
+    }
+    expect(errors).toEqual([])
+})

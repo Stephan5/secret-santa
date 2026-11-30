@@ -3,7 +3,7 @@ import type {Draw, Group, Person} from '../../shared/api.ts'
 import {adminSession, api, ApiFailure} from '../api.ts'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
 import {Slip} from '../components/Slip.tsx'
-import {deviceToken, forgetReveal, rememberReveal, revealedHere} from '../device.ts'
+import {changeSeenHere, deviceToken, forgetReveal, rememberChangeSeen, rememberReveal, revealedHere} from '../device.ts'
 import {formatDay, formatWhen, listOf, plural} from '../format.ts'
 import {paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
@@ -102,7 +102,9 @@ function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group:
     )
 }
 
-type Shown = {person: Person, receiverNames: string[], fresh: boolean}
+// changedAt: when who it's for changed, after it was first opened (someone
+// having dropped out), if it has.
+type Shown = {person: Person, receiverNames: string[], fresh: boolean, changedAt: string | null}
 
 function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: string, draw: Draw, people: Person[], opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void}) {
     const [chosen, setChosen] = useState('')
@@ -129,7 +131,12 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
         const person = people.find(p => p.id === last)
         if (!person) return
         api.reveal(groupId, draw.id, person.id, deviceToken().token)
-            .then(({receivers}) => setShown({person, receiverNames: receivers.map(r => r.name), fresh: false}))
+            .then(({receivers, changedAt}) => {
+                // (a change not seen here yet unfolds as if new)
+                const unseen = changedAt !== null && changeSeenHere(draw.id, person.id) !== changedAt
+                if (changedAt) rememberChangeSeen(draw.id, person.id, changedAt)
+                setShown({person, receiverNames: receivers.map(r => r.name), fresh: unseen, changedAt})
+            })
             .catch(() => forgetReveal(draw.id, person.id))
             .finally(() => setCheckingHere(false))
     }, [groupId, draw.id, people])
@@ -140,9 +147,10 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
         setBusy(true)
         setError(null)
         try {
-            const {receivers} = await api.reveal(groupId, draw.id, person.id, deviceToken().token)
+            const {receivers, changedAt} = await api.reveal(groupId, draw.id, person.id, deviceToken().token)
             rememberReveal(draw.id, person.id)
-            setShown({person, receiverNames: receivers.map(r => r.name), fresh: true})
+            if (changedAt) rememberChangeSeen(draw.id, person.id, changedAt)
+            setShown({person, receiverNames: receivers.map(r => r.name), fresh: true, changedAt})
             onRevealed()
         } catch (failure) {
             setError(failure instanceof ApiFailure ? failure.message : 'Something went wrong.')
@@ -216,6 +224,13 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
                 </div>
                 {shown && (
                     <div className="reveal-status">
+                        {shown.changedAt && (
+                            <p className="warning">
+                                Change of plan: someone dropped out, so yours changed
+                                on <span className="nowrap">{formatDay(shown.changedAt)}</span>.
+                                It's {listOf(shown.receiverNames)} now.
+                            </p>
+                        )}
                         <p>{othersKnow(draw.revealedIds.length, people.length, draw.revealedIds.includes(shown.person.id))}</p>
                         {draw.resultsVisibleFrom && (
                             <p className="muted">Everyone's pairings will be shown here from <span className="nowrap">{formatWhen(draw.resultsVisibleFrom)}</span>.</p>

@@ -106,7 +106,7 @@ export class MemoryStore implements Store {
         const aggregate = this.aggregate(groupId)
         aggregate.pairings = [
             ...aggregate.pairings.filter(p => p.drawId !== drawId),
-            ...pairings.map(p => ({drawId, ...p, revealedAt: null, deviceHash: null})),
+            ...pairings.map(p => ({drawId, ...p, revealedAt: null, deviceHash: null, changedAt: null})),
         ]
         Object.assign(draw, {status: 'drawn', drawnAt})
         this.changed()
@@ -131,6 +131,27 @@ export class MemoryStore implements Store {
         this.changed()
     }
 
+    async removeFromDraw(groupId: string, drawId: string, change: Parameters<Store['removeFromDraw']>[2]) {
+        const draw = this.draw(groupId, drawId)
+        if (draw.status !== 'drawn') throw new ConflictError(`draw is ${draw.status}`)
+        if (draw.participantIds.join() !== change.expectedParticipantIds.join()) throw new ConflictError('participants have changed')
+        const mine = this.pairingsOf(groupId, drawId)
+        const updates = change.pairings.map(update => {
+            const pairing = mine.find(p => p.giverId === update.giverId)
+            if (!pairing) throw new ConflictError(`no pairing for ${update.giverId}`)
+            if (pairing.revealedAt !== update.revealedAt) throw new ConflictError(`${update.giverId}'s has been revealed or reset`)
+            return {pairing, update}
+        })
+        for (const {pairing, update} of updates) {
+            pairing.receiverIds = [...update.receiverIds]
+            if (update.changed) pairing.changedAt = change.now
+        }
+        const aggregate = this.aggregate(groupId)
+        aggregate.pairings = aggregate.pairings.filter(p => !(p.drawId === drawId && p.giverId === change.personId))
+        draw.participantIds = [...change.participantIds]
+        this.changed()
+    }
+
     async reveal(groupId: string, drawId: string, giverId: string, deviceHash: string, now: string): Promise<RevealResult> {
         const pairing = this.state.groups[groupId]?.pairings.find(p => p.drawId === drawId && p.giverId === giverId)
         if (!pairing) return {outcome: 'missing'}
@@ -148,6 +169,7 @@ export class MemoryStore implements Store {
         if (!pairing) throw new ConflictError(`no pairing for ${giverId}`)
         pairing.revealedAt = null
         pairing.deviceHash = null
+        pairing.changedAt = null
         this.changed()
     }
 
