@@ -70,11 +70,11 @@
        is legible) */
     --red: #d0263f;
     --red-strong: #e3354e;
-    /* (the organiser's keys: white text on each, at least 4.5:1) */
-    --key-violet: #7a4bd6;
-    --key-gold: #9a6400;
-    --key-red: var(--red);
-    --key-green: #1b7d43;
+    /* (the organiser's keys: the front page's, with dark text, as there) */
+    --key-violet: var(--tinsel-violet);
+    --key-gold: var(--tinsel-gold);
+    --key-red: var(--tinsel-red);
+    --key-green: var(--tinsel-green);
     --on-red: #fff;
     --green: var(--tinsel-green);
     --gold: var(--tinsel-gold);
@@ -539,8 +539,8 @@ input[type='checkbox'] {
 /* The organiser's actions on a name, a rule or a draw's names: small keys,
    like the front page's numbered ones (Page.css's .step-key), coloured by
    what they do: violet to change, gold to reset, red to take out, green to
-   put back. White on deeper shades of the tinsel colours, each at least
-   4.5:1, in the primary buttons' type. */
+   put back. The tinsel colours, with dark text, as on the front page, in
+   the primary buttons' type. */
 .key {
     font: inherit;
     font-size: 0.92rem;
@@ -550,8 +550,8 @@ input[type='checkbox'] {
     border: 0;
     border-radius: 0.5rem;
     background: var(--key-violet);
-    color: #fff;
-    box-shadow: inset 0 0.1rem 0 rgb(255 255 255 / 0.25), inset 0 -0.18rem 0 rgb(0 0 0 / 0.3);
+    color: var(--space);
+    box-shadow: inset 0 0.1rem 0 rgb(255 255 255 / 0.3), inset 0 -0.18rem 0 rgb(0 0 0 / 0.3);
     cursor: pointer;
     white-space: nowrap;
 }
