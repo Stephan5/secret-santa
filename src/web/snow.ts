@@ -61,6 +61,8 @@ type Flake = {x: number, y: number, r: number, vy: number, swayAmp: number, sway
 type Ledge = {
     canvas: HTMLCanvasElement
     context: CanvasRenderingContext2D
+    // (what it's on)
+    on: HTMLElement
     name: string
     width: number
     height: number
@@ -144,14 +146,19 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
     function findLedges() {
         const found = [...root.querySelectorAll<HTMLCanvasElement>('canvas.snowdrift')]
         const kept = ledges.filter(ledge => found.includes(ledge.canvas))
-        for (const ledge of ledges) if (!kept.includes(ledge)) observer.unobserve(ledge.canvas)
+        for (const ledge of ledges) if (!kept.includes(ledge)) { observer.unobserve(ledge.canvas); observer.unobserve(ledge.on) }
         for (const canvas of found) {
             if (kept.some(ledge => ledge.canvas === canvas)) continue
             const context = canvas.getContext('2d')
             if (!context) continue
-            const ledge: Ledge = {canvas, context, name: canvas.dataset.ledge ?? 'ledge', width: 0, height: 0, base: [], hang: 0, caps: [], taper: 0, corner: 0, catches: [], changed: true}
+            const ledge: Ledge = {canvas, context, on: onOf(canvas), name: canvas.dataset.ledge ?? 'ledge', width: 0, height: 0, base: [], hang: 0, caps: [], taper: 0, corner: 0, catches: [], changed: true}
             size(ledge)
+            // (and resized with what it's on, too, not only with the page: a
+            // button measured before its font has loaded is wider than it
+            // turns out, and its snow would carry on round a corner that
+            // isn't there)
             observer.observe(canvas)
+            observer.observe(ledge.on)
             kept.push(ledge)
         }
         ledges = kept
@@ -160,8 +167,8 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
     // A ledge's size and shape, and so how much snow it can hold where
     function size(ledge: Ledge) {
         const {canvas} = ledge
-        // (what it's placed against: the nearest positioned thing it's in)
-        const on = (canvas.offsetParent as HTMLElement | null) ?? canvas.parentElement!
+        const on = onOf(canvas)
+        if (on !== ledge.on) { observer.unobserve(ledge.on); observer.observe(on); ledge.on = on }
         // (sizes before any turn it's given: offsetWidth and so on)
         const width = on.offsetWidth
         const style = getComputedStyle(on)
@@ -499,6 +506,12 @@ function capsFor(columns: number, height: number): number[] {
         caps[i] = Math.min(height, height * 0.9 * drifts)
     }
     return caps
+}
+
+// What a ledge's canvas is placed against: the nearest positioned thing
+// it's in.
+function onOf(canvas: HTMLCanvasElement): HTMLElement {
+    return (canvas.offsetParent as HTMLElement | null) ?? canvas.parentElement!
 }
 
 function resample(from: number[], columns: number): number[] {
