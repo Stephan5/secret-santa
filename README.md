@@ -6,6 +6,8 @@ Secret Santa, sorted. Put everyone's names in, draw them all at once, and send o
 
 [santa.blakeslee.uk](https://santa.blakeslee.uk)
 
+![The front page, with snow falling and settling on the button and the steps](docs/home.gif)
+
 ## How it works
 
 - **A Secret Santa** (a *group* in the code) has a name, an organiser password, the names in the hat (*people*), some rules, and its *draws*: 2026, 2027 and so on. Anyone can start one. It lives at `/g/<uuid>`, and the link is the only way in: nothing lists them.
