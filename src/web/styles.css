@@ -14,6 +14,34 @@
     font-display: swap;
 }
 
+/* (what's shown till Baloo 2 has loaded, or if it doesn't: a bold sans,
+   scaled to set as wide and stand as tall as it does, so nothing moves
+   when it swaps in. Arial Bold, or Liberation Sans Bold, cut to the same
+   widths, on Linux; Roboto Bold on Android. Sized to Baloo 2 ExtraBold:
+   its widths over Arial Bold's, along the page's headings, and its ascent
+   and descent, over that.) */
+@font-face {
+    font-family: 'Baloo 2 Arial';
+    src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold');
+    font-weight: 800;
+    font-style: normal;
+    size-adjust: 95.4%;
+    ascent-override: 113%;
+    descent-override: 54.9%;
+    line-gap-override: 0%;
+}
+
+@font-face {
+    font-family: 'Baloo 2 Roboto';
+    src: local('Roboto Bold'), local('Roboto-Bold');
+    font-weight: 800;
+    font-style: normal;
+    size-adjust: 101.1%;
+    ascent-override: 106.6%;
+    descent-override: 51.8%;
+    line-gap-override: 0%;
+}
+
 @font-face {
     font-family: 'Caveat';
     src: url('./fonts/Caveat-Bold.woff2') format('woff2');
@@ -40,7 +68,7 @@
 
 :root {
     color-scheme: dark;
-    --friendly: 'Baloo 2', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
+    --friendly: 'Baloo 2', 'Baloo 2 Arial', 'Baloo 2 Roboto', sans-serif;
     --mono: 'Space Mono', 'Courier New', monospace;
     --hand: 'Caveat', 'Bradley Hand', 'Segoe Print', cursive;
     --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
