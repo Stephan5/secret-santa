@@ -39,7 +39,7 @@ TypeScript runs straight in Node (which strips the types), so the API, scripts a
   - `secrets.ts`: ids, tokens and scrypt password hashing; `validate.ts`, `views.ts`, `http.ts`: checking requests, shaping responses
   - `lambda.ts`: the Lambda's entry point; `local-server.ts`: CloudFront's stand-in, locally and on Fly; `server.ts`: the Fly server's entry point
 - `src/web/`: the site. `pages/` has one component per page (Home, Create, GroupPage, Admin), `api.ts` the API client, `device.ts` this browser's token, `router.ts` the routing
-- `scripts/`: `dev.ts` (local development), `serve.ts` (the built site and API together, for the end-to-end tests), `build-api.ts` (bundles the Lambda and the Fly server)
+- `scripts/`: `dev.ts` (local development), `serve.ts` (the built site and API together, for the end-to-end tests), `build-api.ts` (bundles the Lambda and the Fly server), `record-gif.ts` (the README's GIF of the front page; its options are at the top)
 - `e2e/`: Playwright tests
 - `infra/`: Terraform. `bootstrap/` is applied once by hand; the rest by CI on every push to master
 - `Dockerfile`, `fly.toml`, `infra/fly/`, `docs/fly.md`: running on Fly.io, for now
@@ -53,6 +53,7 @@ npm run build    # type-check, build the site (dist/) and bundle the Lambda (dis
 npm run lint
 npm test         # unit tests
 npm run e2e      # end-to-end tests (first time: npx playwright install chromium)
+npm run record-gif   # re-record docs/home.gif, the front page in the README, from the build (needs ffmpeg; gifsicle optional)
 ```
 
 `npm run dev` keeps its data in memory, saved to `.dev-data.json` between restarts: delete it to start afresh.
