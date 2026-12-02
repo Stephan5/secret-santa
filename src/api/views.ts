@@ -8,6 +8,8 @@ export function groupView({group, people, draws, pairings}: GroupAggregate, now:
     return {
         id: group.id,
         name: group.name,
+        // (none on groups kept by the in-memory store from before there was one)
+        organiserId: group.organiserId ?? null,
         people: people
             .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
             .map(({id, name, active}) => ({id, name, active})),

@@ -769,3 +769,22 @@ input[type='checkbox'] {
 .inline-form input[type='date'] {
     flex: 0 1 auto;
 }
+
+/* Who's organising, under the group's name */
+.organised-by {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted);
+}
+
+.organised-by strong {
+    color: var(--ink);
+}
+
+.badge-organiser {
+    margin-right: auto;
+    background: color-mix(in srgb, var(--tinsel-violet) 18%, transparent);
+    color: var(--tinsel-violet);
+}

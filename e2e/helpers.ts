@@ -16,10 +16,11 @@ export function trackErrors(page: Page): string[] {
 
 export const password = 'mince pies'
 
-// A Secret Santa made through the API, quicker than through the form, with
-// its organiser's session and a way to make its organiser's calls.
-export async function makeGroup(request: APIRequestContext, people: string[], name = 'The Test Christmas') {
-    const response = await request.post('/api/groups', {data: {name, adminPassword: password, people}})
+// A Secret Santa made through the API, quicker than through the form, the
+// first of the people organising, with their session and a way to make
+// their calls.
+export async function makeGroup(request: APIRequestContext, [organiser, ...people]: string[], name = 'The Test Christmas') {
+    const response = await request.post('/api/groups', {data: {name, adminPassword: password, organiser, people}})
     expect(response.status()).toBe(201)
     const {group, session} = await response.json() as CreateGroupResponse
     const idOf = (personName: string) => group.people.find(p => p.name === personName)!.id

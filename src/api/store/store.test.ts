@@ -16,6 +16,7 @@ const group = (id = randomUUID()): GroupRecord => ({
     id,
     name: 'Blakeslee Christmas',
     adminPasswordHash: 'hash',
+    organiserId: null,
     rules: defaultRules,
     createdAt: '2026-11-01T00:00:00.000Z',
     failedLogins: 0,
@@ -86,11 +87,11 @@ function contract(label: string, makeStore: () => Store) {
             const g = group()
             await store.createGroup(g, [])
             const rules = {...defaultRules, exclusions: [['a', 'b']] as [string, string][], noSwaps: true}
-            await store.updateGroup(g.id, {name: 'Renamed', rules, failedLogins: 3, lockedUntil: '2026-11-05T00:00:00.000Z'})
+            await store.updateGroup(g.id, {name: 'Renamed', organiserId: 'a', rules, failedLogins: 3, lockedUntil: '2026-11-05T00:00:00.000Z'})
             assert.deepEqual((await store.getGroup(g.id))?.group,
-                {...g, name: 'Renamed', rules, failedLogins: 3, lockedUntil: '2026-11-05T00:00:00.000Z'})
+                {...g, name: 'Renamed', organiserId: 'a', rules, failedLogins: 3, lockedUntil: '2026-11-05T00:00:00.000Z'})
             await store.updateGroup(g.id, {failedLogins: 0, lockedUntil: null})
-            assert.deepEqual((await store.getGroup(g.id))?.group, {...g, name: 'Renamed', rules})
+            assert.deepEqual((await store.getGroup(g.id))?.group, {...g, name: 'Renamed', organiserId: 'a', rules})
         })
 
         it('leaves fields an update leaves out, or gives as undefined', async () => {
