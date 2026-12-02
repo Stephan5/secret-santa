@@ -5,6 +5,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- (fetched straight away, not once the stylesheet's been read, so it's
+         usually there before the first paint, and nothing jumps when it
+         swaps in: the start button's snow is measured against it) -->
+    <link rel="preload" href="/src/web/fonts/Baloo2-ExtraBold.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex, nofollow" />
