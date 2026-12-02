@@ -24,9 +24,9 @@ function setup() {
         return {status: response.status, body: (response.body ? JSON.parse(response.body) : undefined) as T}
     }
 
-    // A group with the people given, its organiser signed in.
-    async function group(people = ['Mum', 'Dad', 'Sue']) {
-        const created = await call<CreateGroupResponse>('POST', '/api/groups', {name: 'Blakeslee Christmas', adminPassword: 'mince pies', people})
+    // A group with the people given, the first organising, signed in.
+    async function group([organiser, ...people]: string[] = ['Mum', 'Dad', 'Sue']) {
+        const created = await call<CreateGroupResponse>('POST', '/api/groups', {name: 'Blakeslee Christmas', adminPassword: 'mince pies', organiser, people})
         assert.equal(created.status, 201)
         const {group: g, session} = created.body
         const as = (name: string) => g.people.find(p => p.name === name)!.id
@@ -59,11 +59,13 @@ describe('API', () => {
         it('puts the names in the hat and signs the organiser in', async () => {
             const {call} = setup()
             const {status, body} = await call<CreateGroupResponse>('POST', '/api/groups', {
-                name: '  Blakeslee   Christmas ', adminPassword: 'mince pies', people: ['Mum', ' Dad '],
+                name: '  Blakeslee   Christmas ', adminPassword: 'mince pies', organiser: ' Gran', people: ['Mum', ' Dad '],
             })
             assert.equal(status, 201)
             assert.equal(body.group.name, 'Blakeslee Christmas')
-            assert.deepEqual(body.group.people.map(p => [p.name, p.active]), [['Mum', true], ['Dad', true]])
+            // (the organiser first, in the hat like everyone else)
+            assert.deepEqual(body.group.people.map(p => [p.name, p.active]), [['Gran', true], ['Mum', true], ['Dad', true]])
+            assert.equal(body.group.organiserId, body.group.people[0].id)
             assert.deepEqual(body.group.draws, [])
             assert.match(body.group.id, /^[0-9a-f-]{36}$/)
             assert.ok(body.session.token)
@@ -75,11 +77,15 @@ describe('API', () => {
         it('checks what it is given', async () => {
             const {call} = setup()
             const cases: [unknown, RegExp][] = [
-                [{name: '', adminPassword: 'mince pies'}, /can't be empty/],
-                [{name: 'x'.repeat(81), adminPassword: 'mince pies'}, /at most 80/],
-                [{name: 'Xmas', adminPassword: 'short'}, /at least 8/],
-                [{name: 'Xmas', adminPassword: 'mince pies', people: ['Mum', 'mum']}, /twice/],
-                [{name: 'Xmas', adminPassword: 'mince pies', people: 'Mum'}, /must be a list/],
+                [{name: '', adminPassword: 'mince pies', organiser: 'Gran'}, /can't be empty/],
+                [{name: 'x'.repeat(81), adminPassword: 'mince pies', organiser: 'Gran'}, /at most 80/],
+                [{name: 'Xmas', adminPassword: 'short', organiser: 'Gran'}, /at least 8/],
+                [{name: 'Xmas', adminPassword: 'mince pies'}, /Your name must be text/],
+                [{name: 'Xmas', adminPassword: 'mince pies', organiser: ' '}, /Your name can't be empty/],
+                [{name: 'Xmas', adminPassword: 'mince pies', organiser: 'Gran', people: ['Mum', 'mum']}, /twice/],
+                [{name: 'Xmas', adminPassword: 'mince pies', organiser: 'Gran', people: ['GRAN']}, /twice/],
+                [{name: 'Xmas', adminPassword: 'mince pies', organiser: 'Gran', people: 'Mum'}, /must be a list/],
+                [{name: 'Xmas', adminPassword: 'mince pies', organiser: 'Gran', people: Array.from({length: 50}, (_, i) => `P${i}`)}, /at most 49/],
                 [[], /JSON object/],
             ]
             for (const [body, message] of cases) {
@@ -93,7 +99,7 @@ describe('API', () => {
 
         it('limits how many one address creates an hour', async () => {
             const {call, setClock} = setup()
-            const create = (ip: string) => call('POST', '/api/groups', {name: 'Xmas', adminPassword: 'mince pies'}, {ip})
+            const create = (ip: string) => call('POST', '/api/groups', {name: 'Xmas', adminPassword: 'mince pies', organiser: 'Gran'}, {ip})
             for (let i = 0; i < 10; i++) assert.equal((await create('198.51.100.7')).status, 201)
             assert.equal((await create('198.51.100.7')).status, 429)
             assert.equal((await create('198.51.100.8')).status, 201)
@@ -161,10 +167,11 @@ describe('API', () => {
             assert.deepEqual(response.body.people.map(p => p.name), ['Mum', 'Dad', 'Gran'])
             response = await admin('PATCH', `/people/${as('Dad')}`, {name: 'Father'})
             assert.deepEqual(response.body.people.map(p => p.name), ['Mum', 'Father', 'Gran'])
-            response = await admin('PATCH', `/people/${as('Mum')}`, {active: false})
-            assert.deepEqual(response.body.people.map(p => [p.name, p.active]), [['Mum', false], ['Father', true], ['Gran', true]])
-            response = await admin('PATCH', `/people/${as('Mum')}`, {active: true})
-            assert.equal(response.body.people[0].active, true)
+            const gran = response.body.people[2].id
+            response = await admin('PATCH', `/people/${gran}`, {active: false})
+            assert.deepEqual(response.body.people.map(p => [p.name, p.active]), [['Mum', true], ['Father', true], ['Gran', false]])
+            response = await admin('PATCH', `/people/${gran}`, {active: true})
+            assert.equal(response.body.people[2].active, true)
         })
 
         it("won't have two people in the hat with the same name", async () => {
@@ -173,9 +180,9 @@ describe('API', () => {
             assert.equal((await admin('POST', '/people', {name: 'MUM'})).status, 409)
             assert.equal((await admin('PATCH', `/people/${as('Dad')}`, {name: 'mum'})).status, 409)
             // A removed person can share a name, but can't come back while it's taken
-            await admin('PATCH', `/people/${as('Mum')}`, {active: false})
-            assert.equal((await admin('POST', '/people', {name: 'Mum'})).status, 200)
-            assert.equal((await admin('PATCH', `/people/${as('Mum')}`, {active: true})).status, 409)
+            await admin('PATCH', `/people/${as('Dad')}`, {active: false})
+            assert.equal((await admin('POST', '/people', {name: 'Dad'})).status, 200)
+            assert.equal((await admin('PATCH', `/people/${as('Dad')}`, {active: true})).status, 409)
         })
 
         it("won't remove someone from the hat who's in a draw still to be drawn", async () => {
@@ -185,6 +192,39 @@ describe('API', () => {
             const response = await admin<ApiError>('PATCH', `/people/${as('Sue')}`, {active: false})
             assert.equal(response.status, 409)
             assert.match(response.body.message, /Take Sue out of the 2026 draw first/)
+        })
+    })
+
+    describe('the organiser', () => {
+        it('can be someone else, but not someone out of the hat', async () => {
+            const {group} = setup()
+            const {admin, as} = await group(['Mum', 'Dad', 'Sue'])
+            assert.equal((await admin('PATCH', '', {organiserId: as('Dad')})).body.organiserId, as('Dad'))
+            await admin('PATCH', `/people/${as('Sue')}`, {active: false})
+            assert.equal((await admin('PATCH', '', {organiserId: as('Sue')})).status, 400)
+            assert.equal((await admin('PATCH', '', {organiserId: 'nobody'})).status, 404)
+            assert.equal((await admin('PATCH', '', {organiserId: 7})).status, 400)
+        })
+
+        it('stays in the hat until someone else organises', async () => {
+            const {group} = setup()
+            const {admin, as} = await group(['Mum', 'Dad', 'Sue'])
+            const response = await admin<ApiError>('PATCH', `/people/${as('Mum')}`, {active: false})
+            assert.equal(response.status, 409)
+            assert.match(response.body.message, /Mum's organising/)
+            await admin('PATCH', '', {organiserId: as('Dad')})
+            assert.equal((await admin('PATCH', `/people/${as('Mum')}`, {active: false})).status, 200)
+        })
+
+        it('is named when someone needs to ask them to reset a name', async () => {
+            const {drawn} = setup()
+            const {as, reveal} = await drawn(['Mum', 'Dad', 'Sue'])
+            await reveal(as('Dad'), device(1))
+            assert.match((await reveal(as('Dad'), device(2))).body.message, /If that wasn't Dad, ask Mum to reset it/)
+            assert.match((await reveal(as('Sue'), device(1))).body.message, /ask Mum to reset Dad's/)
+            // (or, when it's theirs, to do it themselves)
+            await reveal(as('Mum'), device(3))
+            assert.match((await reveal(as('Mum'), device(4))).body.message, /If that wasn't you, sign in as the organiser and reset it/)
         })
     })
 

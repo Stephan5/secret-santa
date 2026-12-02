@@ -26,13 +26,13 @@ export function DrawFacts({draw, giftsEach}: {draw: DrawDetails, giftsEach: numb
 }
 
 // …and their message, as they wrote it, line breaks and all, in a panel of
-// its own.
-export function OrganiserMessage({message, ledge}: {message: string | null, ledge: string}) {
+// its own, signed (if they've said who they are).
+export function OrganiserMessage({message, from, ledge}: {message: string | null, from: string | null, ledge: string}) {
     if (!message) return null
     return (
         <section className="card card-ice organiser-message">
             <Snowdrift ledge={ledge} />
-            <h2>From the organiser</h2>
+            <h2>From {from ?? 'the organiser'}</h2>
             <p>{message}</p>
         </section>
     )

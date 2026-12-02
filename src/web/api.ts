@@ -89,6 +89,7 @@ export function adminApi(groupId: string, token: string) {
         signOut: () => call<undefined>('DELETE', '/sessions'),
         rename: (name: string) => call('PATCH', '', {name}),
         saveRules: (rules: Rules) => call('PATCH', '', {rules}),
+        setOrganiser: (organiserId: string) => call('PATCH', '', {organiserId}),
         addPerson: (name: string) => call('POST', '/people', {name}),
         updatePerson: (personId: string, patch: UpdatePersonRequest) => call('PATCH', `/people/${personId}`, patch),
         createDraw: (body: CreateDrawRequest) => call('POST', '/draws', body),

@@ -24,7 +24,7 @@ import {
 // One table, keyed pk + sk. A group's items share its partition, so loading
 // a group is one query:
 //
-//   pk G#<group>   sk GROUP                 name, password hash, rules…
+//   pk G#<group>   sk GROUP                 name, organiser, password hash, rules…
 //                  sk PERSON#<person>       name, active
 //                  sk DRAW#<draw>           name, status, participants, budget…
 //                  sk PAIR#<draw>#<giver>   receivers, revealedAt, deviceHash, changedAt
@@ -36,7 +36,8 @@ import {
 //
 // Items from before each could buy for more than one have no giftsEach on a
 // draw (one, then) and a single receiverId on a pairing, not receiverIds.
-// (Draws from before they had a budget, a gift day and a message have none,
+// (Groups from before the organiser was asked for have no organiserId, and
+// draws from before they had a budget, a gift day and a message have none,
 // which reads as null, as it would anyway.)
 
 type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number]
@@ -130,6 +131,7 @@ export class DynamoStore implements Store {
                 id: groupId,
                 name: groupItem.name as string,
                 adminPasswordHash: groupItem.adminPasswordHash as string,
+                organiserId: (groupItem.organiserId as string | undefined) ?? null,
                 rules: groupItem.rules as GroupRecord['rules'],
                 createdAt: groupItem.createdAt as string,
                 failedLogins: (groupItem.failedLogins as number | undefined) ?? 0,

@@ -33,6 +33,7 @@ export function GroupPage({groupId}: {groupId: string}) {
     // has nothing in it for anyone)
     const earlier = before.filter(draw => draw.status === 'drawn')
     const nameOf = (id: string) => group.people.find(p => p.id === id)?.name ?? 'Someone'
+    const organiser = organiserName(group)
     const waiting = !current || current.status === 'pending'
     // (once its results are out, the exchange is over: until the next draw,
     // the page looks back on it)
@@ -44,7 +45,7 @@ export function GroupPage({groupId}: {groupId: string}) {
                 <h1>{group.name}</h1>
             </header>
 
-            {!current && <p className="card card-gold"><Snowdrift ledge="not-drawn" />Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>}
+            {!current && <p className="card card-gold"><Snowdrift ledge="not-drawn" />Names haven't been drawn yet. Check back once {organiser ?? 'the group organiser'} has drawn them.</p>}
             {current && <CurrentDraw key={current.id} group={group} draw={current} opened={opened} onRevealed={reload} onShown={setOpened} nameOf={nameOf} />}
 
             {earlier.length > 0 && (
@@ -69,19 +70,23 @@ export function GroupPage({groupId}: {groupId: string}) {
     )
 }
 
+// The organiser's name, if they've said who they are.
+const organiserName = (group: Group) => group.people.find(p => p.id === group.organiserId)?.name ?? null
+
 function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group: Group, draw: Draw, opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void, nameOf: (id: string) => string}) {
+    const organiser = organiserName(group)
     if (draw.status === 'pending') {
         return (
             <>
                 <section className="card card-gold">
                     <Snowdrift ledge="not-drawn" />
                     <h2 className="draw-title">{draw.name}</h2>
-                    <p>Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>
+                    <p>Names haven't been drawn yet. Check back once {organiser ?? 'the group organiser'} has drawn them.</p>
                     <p className="muted">In the hat: {draw.participantIds.map(nameOf).join(', ')}</p>
                     {draw.giftsEach > 1 && <p className="muted">Everyone's buying for {plural(draw.giftsEach, 'person', 'people')} this time.</p>}
                     <DrawFacts draw={draw} giftsEach={draw.giftsEach} />
                 </section>
-                <OrganiserMessage message={draw.message} ledge={`message-${draw.id}`} />
+                <OrganiserMessage message={draw.message} from={organiser} ledge={`message-${draw.id}`} />
             </>
         )
     }
@@ -91,7 +96,7 @@ function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group:
                 <section className="card card-gold stack finished">
                     <h2>That's {draw.name} done</h2>
                     <p>
-                        When it's time for the next one, the group organiser can start a new draw, and it'll show up
+                        When it's time for the next one, {organiser ?? 'the group organiser'} can start a new draw, and it'll show up
                         here, at this same link. Keep hold of it.
                     </p>
                 </section>
@@ -102,7 +107,7 @@ function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group:
     const people = draw.participantIds.map(id => group.people.find(p => p.id === id)!).filter(Boolean)
     return (
         <>
-            <Reveal groupId={group.id} draw={draw} people={people} opened={opened} onRevealed={onRevealed} onShown={onShown} />
+            <Reveal groupId={group.id} draw={draw} people={people} organiserName={organiser} opened={opened} onRevealed={onRevealed} onShown={onShown} />
         </>
     )
 }
@@ -111,7 +116,7 @@ function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group:
 // having dropped out), if it has.
 type Shown = {person: Person, receiverNames: string[], fresh: boolean, changedAt: string | null}
 
-function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: string, draw: Draw, people: Person[], opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void}) {
+function Reveal({groupId, draw, people, organiserName, opened, onRevealed, onShown}: {groupId: string, draw: Draw, people: Person[], organiserName: string | null, opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void}) {
     const [chosen, setChosen] = useState('')
     const [confirming, setConfirming] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -210,7 +215,7 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
                         </button>
                         <p className="hint">
                             Each name opens on one device only, and each device opens one name. If yours says it's
-                            already been opened and it wasn't you, ask the group organiser to reset it.
+                            already been opened and it wasn't you, ask {organiserName ?? 'the group organiser'} to reset it.
                         </p>
                         {organiser && <p className="hint">You're signed in as the organiser, so this device can open more than one.</p>}
                     </form>
@@ -247,7 +252,7 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
             {/* (the organiser's message under it, whichever step it's on, and
                  once it's open, alongside the slip, the nudge to start your
                  own, with what's said about the slip below them) */}
-            <OrganiserMessage message={draw.message} ledge={`message-${draw.id}`} />
+            <OrganiserMessage message={draw.message} from={organiserName} ledge={`message-${draw.id}`} />
             {opened && <StartYourOwn heading="Got another lot to sort?" />}
             {shown && (
                 <>
