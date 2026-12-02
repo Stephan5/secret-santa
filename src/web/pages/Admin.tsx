@@ -243,7 +243,7 @@ function OrganisedBy({group, setGroup, client, signedOut}: SectionProps) {
     if (organiser && !choosing) {
         return (
             <p className="organised-by">
-                Organised by <strong>{organiser.name}</strong>
+                <span>Organised by <strong>{organiser.name}</strong></span>
                 <button type="button" className="key key-violet" onClick={() => { setChosen(organiser.id); setChoosing(true) }}>Change</button>
             </p>
         )
@@ -280,7 +280,7 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
 
     if (!editing) {
         return (
-            <div className="title-row">
+            <div className="title-row group-title">
                 <h1>{group.name}</h1>
                 <button type="button" className="key key-violet" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
             </div>
