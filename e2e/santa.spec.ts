@@ -289,9 +289,10 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     await mum.context.close()
 })
 
-test("everyone sees the draw's budget, day and message", async ({page, browser, request}) => {
+test("everyone sees the draw's budget, day and message, and the organiser copies a message to send with the link", async ({page, browser, request, context}) => {
     const made = await makeDrawnGroup(request, ['Mum', 'Dad', 'Bill'])
     const errors = trackErrors(page)
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await signIn(page, made.group.id)
 
     // The organiser sets them, after names are drawn
@@ -302,6 +303,23 @@ test("everyone sees the draw's budget, day and message", async ({page, browser, 
     await details.getByLabel('Message for everyone').fill("At Gran's from 4.\nBring a hat.")
     await details.getByRole('button', {name: 'Save details'}).click()
     await expect(details.getByRole('button', {name: 'Save details'})).toHaveCount(0)
+
+    // …and copies a message to send everyone, with them and the link in it
+    await page.getByText('Or copy a message to send with it').click()
+    const message = page.getByLabel('Message to send everyone')
+    await expect(message).toHaveValue(/Budget: £25/)
+    await expect(message).toHaveValue(/Presents on: .*(24 December|December 24)/)
+    await expect(message).toHaveValue(new RegExp(`/g/${made.group.id}$`))
+    await message.fill(`${await message.inputValue()}\nSee you there!`)
+    await page.getByRole('button', {name: 'Copy message'}).click()
+    await expect(page.getByRole('button', {name: 'Copied'})).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/See you there!$/)
+    // (the change kept, till they start again)
+    await page.reload()
+    await page.getByText('Or copy a message to send with it').click()
+    await expect(message).toHaveValue(/See you there!$/)
+    await page.getByRole('button', {name: 'Start again'}).click()
+    await expect(message).not.toHaveValue(/See you there!/)
 
     // Everyone sees them, before and after opening their name
     const other = await browser.newContext()

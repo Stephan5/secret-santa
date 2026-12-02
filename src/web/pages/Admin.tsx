@@ -1,14 +1,15 @@
-import {useCallback, useEffect, useState, type FormEvent} from 'react'
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react'
 import {currencies, type Currency, type Draw, type DrawDetails, type Group, type Person, type Rules} from '../../shared/api.ts'
 import {limits} from '../../shared/limits.ts'
 import {adminApi, adminSession, api, ApiFailure, type AdminApi} from '../api.ts'
 import {CopyLink} from '../components/CopyLink.tsx'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
-import {formatDay, formatWhen, fromLocalInput, guessCurrency, listOf, plural, toLocalInput} from '../format.ts'
+import {formatBudget, formatDay, formatGiftDay, formatWhen, fromLocalInput, guessCurrency, listOf, plural, toLocalInput} from '../format.ts'
 import {navigate, paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
 import {moveSnow} from '../snow.ts'
+import {local} from '../storage.ts'
 import {NotFound} from './Home.tsx'
 
 // The organiser's page: the names in the hat, the rules, and the draws.
@@ -128,6 +129,7 @@ function Organiser(props: SectionProps) {
                 <p className="hint">
                     Anyone with the link can open a name, so only send it to the people taking part.
                 </p>
+                <ShareMessage key={group.draws.at(0)?.id ?? 'none'} group={group} link={link} />
             </section>
 
             <People {...props} onRemoved={setRemovals} />
@@ -141,6 +143,90 @@ function Organiser(props: SectionProps) {
             </p>
         </Page>
     )
+}
+
+// A message to send everyone with the link, for the group chat: made up
+// from the latest draw's details, and changed here as the organiser likes
+// before they copy it (the change kept on this device, for that draw,
+// until they start again; keyed on the draw, so another starts afresh).
+function ShareMessage({group, link}: {group: Group, link: string}) {
+    const draw = group.draws.at(0)
+    const key = `santa.share.${group.id}.${draw?.id ?? 'none'}`
+    const made = inviteText(group, draw, link)
+    const [edited, setEdited] = useState(() => local.get(key))
+    const [copied, setCopied] = useState(false)
+    const box = useRef<HTMLTextAreaElement>(null)
+    const text = edited ?? made
+
+    function edit(value: string) {
+        setEdited(value)
+        local.set(key, value)
+    }
+
+    function startAgain() {
+        setEdited(null)
+        local.remove(key)
+    }
+
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(text)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2500)
+        } catch {
+            // (no clipboard: select it for copying by hand)
+            box.current?.select()
+        }
+    }
+
+    return (
+        <details className="share-message">
+            <summary>Or copy a message to send with it</summary>
+            <div className="stack">
+                <textarea ref={box} value={text} onChange={e => edit(e.target.value)} rows={9}
+                    aria-label="Message to send everyone" />
+                {edited !== null && edited !== made && !edited.includes(link) && (
+                    <p className="warning">The link's not in it any more: put it back, or start again.</p>
+                )}
+                <div className="row">
+                    <button type="button" className="button button-primary" onClick={copy}>
+                        <span className="swap">
+                            <span className={copied ? 'swap-off' : undefined}>Copy message</span>
+                            <span className={copied ? undefined : 'swap-off'}>Copied</span>
+                        </span>
+                    </button>
+                    {edited !== null && edited !== made && (
+                        <button type="button" className="button button-quiet" onClick={startAgain}>Start again</button>
+                    )}
+                </div>
+                <p className="hint">
+                    Change it as you like. It picks up the budget and the day from the latest draw, until you change it.
+                </p>
+            </div>
+        </details>
+    )
+}
+
+// The message to send everyone, as it starts: what it is, the budget and
+// the day if they're set, and what to do with the link.
+function inviteText(group: Group, draw: Draw | undefined, link: string): string {
+    const drawn = draw?.status === 'drawn'
+    const lines = [`🎅 It's Secret Santa time! ${drawn ? 'Names are drawn' : "Names are going in the hat"} for ${group.name}.`]
+    const facts = [
+        draw?.budget && `Budget: ${formatBudget(draw.budget)}${draw.giftsEach > 1 ? ' a present' : ''}`,
+        draw && draw.giftsEach > 1 && `You're each buying for ${draw.giftsEach} people.`,
+        draw?.giftDay && `Presents on: ${formatGiftDay(draw.giftDay)}`,
+    ].filter(Boolean) as string[]
+    if (facts.length) lines.push('', ...facts)
+    const secret = draw?.resultsVisibleFrom
+        ? `Nobody else can see who you've got, not even me, until ${formatDay(draw.resultsVisibleFrom)}.`
+        : "Nobody else can see who you've got, not even me."
+    lines.push(
+        '',
+        `${drawn ? 'Open' : "Once they're drawn, open"} this link and pick your name to see who you're buying for. ${secret}`,
+        link,
+    )
+    return lines.join('\n')
 }
 
 function GroupName({group, setGroup, client, signedOut}: SectionProps) {
