@@ -18,6 +18,38 @@ export function text(value: unknown, field: string, max: number, {min = 1} = {})
     return cleaned
 }
 
+// Text of more than one line, or null for none: each line trimmed, with
+// runs of spaces made single, and no more than one blank line in a row.
+// Empty is none.
+export function note(value: unknown, field: string, max: number): string | null {
+    if (value === null) return null
+    if (typeof value !== 'string') throw badRequest(`${field} must be text.`)
+    const cleaned = value.normalize('NFC')
+        .split(/\r\n?|\n/)
+        .map(line => line.trim().replace(/[^\S\n]+/g, ' '))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    if (cleaned.length > max) throw badRequest(`${field} can be at most ${max} characters.`)
+    return cleaned || null
+}
+
+// A calendar date, "2026-12-25", or null.
+export function day(value: unknown, field: string): string | null {
+    if (value === null) return null
+    const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null
+    const [year, month, date] = match ? match.slice(1).map(Number) : []
+    const real = match && new Date(Date.UTC(year, month - 1, date)).toISOString().slice(0, 10) === value
+    if (!real) throw badRequest(`${field} must be a date, like 2026-12-25, or null.`)
+    return value as string
+}
+
+// One of a list, exactly.
+export function oneOf<T extends string>(value: unknown, field: string, options: readonly T[]): T {
+    if (typeof value !== 'string' || !options.includes(value as T)) throw badRequest(`${field} must be one of ${options.join(', ')}.`)
+    return value as T
+}
+
 // As typed: passwords aren't trimmed.
 export function password(value: unknown, field: string, min: number, max: number): string {
     if (typeof value !== 'string') throw badRequest(`${field} must be text.`)

@@ -33,6 +33,9 @@ const pending = (id: string, participantIds: string[]) => ({
     resultsVisibleFrom: null,
     createdAt: '2026-11-02T00:00:00.000Z',
     drawnAt: null,
+    budget: null,
+    giftDay: null,
+    message: null,
 })
 
 const loop = [
@@ -122,6 +125,19 @@ function contract(label: string, makeStore: () => Store) {
             assert.deepEqual(draw, {...pending('d1', ['a', 'b', 'c']), name: '2027', resultsVisibleFrom: '2026-12-25T00:00:00.000Z'})
             await store.updateDraw(g.id, 'd1', 'pending', {resultsVisibleFrom: null})
             assert.equal((await store.getGroup(g.id))!.draws[0].resultsVisibleFrom, null)
+        })
+
+        it("keeps a draw's details, and clears them", async () => {
+            const g = group()
+            await store.createGroup(g, [])
+            const details = {budget: {amount: 25, currency: 'GBP' as const}, giftDay: '2026-12-24', message: "At Gran's.\nBring mince pies."}
+            await store.createDraw(g.id, {...pending('d1', ['a', 'b']), ...details})
+            assert.deepEqual((await store.getGroup(g.id))!.draws[0], {...pending('d1', ['a', 'b']), ...details})
+            await store.updateDraw(g.id, 'd1', 'pending', {budget: {amount: 30, currency: 'EUR'}, giftDay: null})
+            assert.deepEqual((await store.getGroup(g.id))!.draws[0],
+                {...pending('d1', ['a', 'b']), ...details, budget: {amount: 30, currency: 'EUR'}, giftDay: null})
+            await store.updateDraw(g.id, 'd1', 'pending', {budget: null, message: null})
+            assert.deepEqual((await store.getGroup(g.id))!.draws[0], pending('d1', ['a', 'b']))
         })
 
         it('saves a draw and its pairings together', async () => {
@@ -366,6 +382,7 @@ describe('DynamoStore', {skip: endpoint ? false : 'DYNAMODB_ENDPOINT not set'}, 
         }}))
         const loaded = (await store.getGroup(g.id))!
         assert.equal(loaded.draws[0].giftsEach, 1)
+        assert.deepEqual([loaded.draws[0].budget, loaded.draws[0].giftDay, loaded.draws[0].message], [null, null, null])
         assert.deepEqual(loaded.pairings[0].receiverIds, ['b'])
         const revealed = await store.reveal(g.id, 'd1', 'a', 'device-1', '2026-11-05T00:00:00.000Z')
         assert.deepEqual(revealed.outcome === 'revealed' && revealed.pairing.receiverIds, ['b'])
