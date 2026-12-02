@@ -12,6 +12,7 @@
     "lint": "oxlint",
     "test": "node --test 'src/**/*.test.ts'",
     "e2e": "playwright test",
+    "record-gif": "node scripts/record-gif.ts",
     "preview": "vite preview"
   },
   "dependencies": {
