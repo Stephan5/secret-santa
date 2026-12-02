@@ -1,6 +1,9 @@
 import {
     adminTokenHeader,
+    currencies,
     defaultRules,
+    type Budget,
+    type DrawDetails,
     type CreateGroupResponse,
     type RemoveFromDrawResponse,
     type RevealResponse,
@@ -135,6 +138,22 @@ export function createApp(options: AppOptions): App {
     // (checked against how many are in the draw only when it's drawn, so
     // taking someone out of the hat isn't held up by it)
     const giftsEach = (value: unknown) => check.int(value, 'How many each buys for', 1, limits.giftsEach)
+
+    function budget(value: unknown): Budget | null {
+        if (value === null) return null
+        const body = check.object(value)
+        return {
+            amount: check.int(body.amount, 'The budget', 1, limits.budget),
+            currency: check.oneOf(body.currency, 'The currency', currencies),
+        }
+    }
+
+    // The details given in a request, each left undefined if not given
+    const details = (body: Record<string, unknown>): {[K in keyof DrawDetails]: DrawDetails[K] | undefined} => ({
+        budget: body.budget === undefined ? undefined : budget(body.budget),
+        giftDay: body.giftDay === undefined ? undefined : check.day(body.giftDay, 'The day presents are swapped'),
+        message: body.message === undefined ? undefined : check.note(body.message, 'The message', limits.message),
+    })
 
     function rules(aggregate: GroupAggregate, value: unknown): Rules {
         const body = check.object(value)
@@ -274,7 +293,11 @@ export function createApp(options: AppOptions): App {
             if (aggregate.draws.length >= limits.drawsPerGroup) throw badRequest(`A Secret Santa can have at most ${limits.drawsPerGroup} draws.`)
             const name = check.text(body.name, 'The name', limits.drawName)
             checkDrawNameFree(aggregate, name)
+            const given = details(body)
             await store.createDraw(aggregate.group.id, {
+                budget: given.budget ?? null,
+                giftDay: given.giftDay ?? null,
+                message: given.message ?? null,
                 id: newId(),
                 name,
                 status: 'pending',
@@ -306,7 +329,9 @@ export function createApp(options: AppOptions): App {
             const resultsVisibleFrom = body.resultsVisibleFrom === undefined
                 ? undefined
                 : check.instant(body.resultsVisibleFrom, 'Results visible from')
-            await store.updateDraw(aggregate.group.id, found.id, found.status, {name, participantIds, giftsEach: gifts, resultsVisibleFrom})
+            // (the details, like the name and the results date, can change
+            // whenever: before names are drawn or after)
+            await store.updateDraw(aggregate.group.id, found.id, found.status, {name, participantIds, giftsEach: gifts, resultsVisibleFrom, ...details(body)})
             return view(aggregate.group.id, context.now)
         }],
 

@@ -27,6 +27,11 @@ export function groupView({group, people, draws, pairings}: GroupAggregate, now:
                     resultsVisibleFrom: draw.resultsVisibleFrom,
                     createdAt: draw.createdAt,
                     drawnAt: draw.drawnAt,
+                    // (none on draws kept by the in-memory store from before
+                    // there were any)
+                    budget: draw.budget ?? null,
+                    giftDay: draw.giftDay ?? null,
+                    message: draw.message ?? null,
                     results: visible
                         ? draw.participantIds.flatMap(giverId => {
                             const pairing = mine.find(p => p.giverId === giverId)

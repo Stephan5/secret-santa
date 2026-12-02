@@ -754,3 +754,18 @@ input[type='checkbox'] {
         justify-self: start;
     }
 }
+
+/* A budget: its currency, as narrow as its symbol, and the amount, as wide
+   as an amount needs */
+.inline-form.budget-input select {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+.inline-form.budget-input input {
+    flex: 0 1 8rem;
+}
+
+.inline-form input[type='date'] {
+    flex: 0 1 auto;
+}

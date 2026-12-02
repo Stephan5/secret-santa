@@ -471,3 +471,52 @@ select,
 textarea {
     text-shadow: none;
 }
+
+/* What the organiser's said about a draw (DrawInfo.tsx): the budget and the
+   day, side by side, labelled as the forms' fields are… */
+.draw-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 2rem;
+    margin: 0;
+}
+
+.draw-facts dt {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.draw-facts dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+/* (centred in the panel names are opened in, as everything there is) */
+.reveal-panel .draw-facts {
+    justify-content: center;
+    margin-bottom: 1rem;
+}
+
+.card-gold .draw-facts {
+    margin-top: 0.75rem;
+}
+
+/* …and their message, kept to the lines they wrote it in */
+.organiser-message {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.organiser-message h2 {
+    font-size: 1.2rem;
+}
+
+.organiser-message p {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}

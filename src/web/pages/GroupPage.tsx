@@ -8,6 +8,7 @@ import {formatDay, formatWhen, listOf, plural} from '../format.ts'
 import {paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
+import {DrawFacts, OrganiserMessage} from '../components/DrawInfo.tsx'
 import {NotFound} from './Home.tsx'
 
 // The page everyone's sent: pick your name, see who you're buying for.
@@ -71,13 +72,17 @@ export function GroupPage({groupId}: {groupId: string}) {
 function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group: Group, draw: Draw, opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void, nameOf: (id: string) => string}) {
     if (draw.status === 'pending') {
         return (
-            <section className="card card-gold">
-                <Snowdrift ledge="not-drawn" />
-                <h2 className="draw-title">{draw.name}</h2>
-                <p>Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>
-                <p className="muted">In the hat: {draw.participantIds.map(nameOf).join(', ')}</p>
-                {draw.giftsEach > 1 && <p className="muted">Everyone's buying for {plural(draw.giftsEach, 'person', 'people')} this time.</p>}
-            </section>
+            <>
+                <section className="card card-gold">
+                    <Snowdrift ledge="not-drawn" />
+                    <h2 className="draw-title">{draw.name}</h2>
+                    <p>Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>
+                    <p className="muted">In the hat: {draw.participantIds.map(nameOf).join(', ')}</p>
+                    {draw.giftsEach > 1 && <p className="muted">Everyone's buying for {plural(draw.giftsEach, 'person', 'people')} this time.</p>}
+                    <DrawFacts draw={draw} giftsEach={draw.giftsEach} />
+                </section>
+                <OrganiserMessage message={draw.message} ledge={`message-${draw.id}`} />
+            </>
         )
     }
     if (draw.results) {
@@ -180,6 +185,7 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
             <div className="card card-red reveal-panel">
                 <Snowdrift ledge="reveal" />
                 <h2 className="draw-title">Draw: {draw.name}</h2>
+                <DrawFacts draw={draw} giftsEach={draw.giftsEach} />
                 <div className="reveal-layers">
                     <form className={`stack ${layer('pick')}`} inert={off('pick')} onSubmit={event => { event.preventDefault(); if (person) setConfirming(true) }}>
                         <label className="field">
@@ -238,7 +244,10 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
                     </div>
                 )}
             </div>
-            {/* (alongside the slip, with what's said about it below the pair) */}
+            {/* (the organiser's message under it, whichever step it's on, and
+                 once it's open, alongside the slip, the nudge to start your
+                 own, with what's said about the slip below them) */}
+            <OrganiserMessage message={draw.message} ledge={`message-${draw.id}`} />
             {opened && <StartYourOwn heading="Got another lot to sort?" />}
             {shown && (
                 <>

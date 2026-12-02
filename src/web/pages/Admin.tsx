@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react'
-import type {Draw, Group, Person, Rules} from '../../shared/api.ts'
+import {currencies, type Currency, type Draw, type DrawDetails, type Group, type Person, type Rules} from '../../shared/api.ts'
 import {limits} from '../../shared/limits.ts'
 import {adminApi, adminSession, api, ApiFailure, type AdminApi} from '../api.ts'
 import {CopyLink} from '../components/CopyLink.tsx'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
-import {formatDay, formatWhen, fromLocalInput, listOf, plural, toLocalInput} from '../format.ts'
+import {formatDay, formatWhen, fromLocalInput, guessCurrency, listOf, plural, toLocalInput} from '../format.ts'
 import {navigate, paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
@@ -416,6 +416,7 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
     const setChosen = (next: Set<string>) => setLeftOut(new Set(active.filter(p => !next.has(p.id)).map(p => p.id)))
     const [visibleFrom, setVisibleFrom] = useState('')
     const [giftsEach, setGiftsEach] = useState(1)
+    const [details, setDetails] = useState(() => newDetails(group))
     const {act, busy, error} = useAction(setGroup, signedOut)
 
     function startCreating() {
@@ -423,6 +424,7 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
         setLeftOut(new Set())
         setVisibleFrom('')
         setGiftsEach(1)
+        setDetails(newDetails(group))
         setCreating(true)
     }
 
@@ -441,6 +443,7 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                             participantIds: active.filter(p => chosen.has(p.id)).map(p => p.id),
                             giftsEach,
                             resultsVisibleFrom: fromLocalInput(visibleFrom),
+                            ...fromForm(details),
                         })
                         // (the snow on the form staying on the draw it's become)
                         const made = next.draws.find(draw => !group.draws.some(old => old.id === draw.id))
@@ -457,6 +460,7 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                     </label>
                     <Participants people={active} chosen={chosen} onChange={setChosen} />
                     <GiftsEach value={giftsEach} onChange={setGiftsEach} people={chosen.size} />
+                    <DetailsFields value={details} onChange={setDetails} giftsEach={giftsEach} />
                     <VisibleFrom value={visibleFrom} onChange={setVisibleFrom} />
                     <ErrorNote message={error} />
                     <div className="row">
@@ -515,6 +519,97 @@ function GiftsEach({value, onChange, people, disabled = false}: {value: number, 
             </select>
             {value > 1 && value >= people && <span className="hint">With {plural(people, 'person', 'people')} in the draw, everyone can buy for at most {Math.max(people - 1, 1)}.</span>}
         </label>
+    )
+}
+
+// A draw's details as its form holds them, as typed.
+type DetailsForm = {amount: string, currency: Currency, giftDay: string, message: string}
+
+const toForm = (details: DrawDetails, currency: Currency = guessCurrency()): DetailsForm => ({
+    amount: details.budget ? String(details.budget.amount) : '',
+    currency: details.budget?.currency ?? currency,
+    giftDay: details.giftDay ?? '',
+    message: details.message ?? '',
+})
+
+// (an amount that isn't a whole number above nothing is no budget: the
+// field won't let the form be sent with one)
+function fromForm(form: DetailsForm): DrawDetails {
+    const amount = Number(form.amount)
+    return {
+        budget: form.amount.trim() && Number.isInteger(amount) && amount > 0 ? {amount, currency: form.currency} : null,
+        giftDay: form.giftDay || null,
+        message: form.message.trim() || null,
+    }
+}
+
+// A new draw's: the budget the last one had, if it had one (it's usually
+// the same each year), and nothing else.
+const newDetails = (group: Group): DetailsForm =>
+    toForm({budget: group.draws.at(0)?.budget ?? null, giftDay: null, message: null})
+
+// (as the symbol it's written with here: "£", "€", "US$")
+function currencySymbol(currency: Currency): string {
+    return new Intl.NumberFormat(undefined, {style: 'currency', currency}).formatToParts(0).find(part => part.type === 'currency')?.value ?? currency
+}
+
+// (Christmas Eve and Day this year, as the page loaded)
+const christmasEve = `${new Date().getFullYear()}-12-24`
+const christmasDay = `${new Date().getFullYear()}-12-25`
+
+// What everyone in a draw is told about it, on the page they're sent: the
+// budget, the day presents are swapped, and a message.
+function DetailsFields({value, onChange, giftsEach, disabled = false}: {value: DetailsForm, onChange: (value: DetailsForm) => void, giftsEach: number, disabled?: boolean}) {
+    const set = (changes: Partial<DetailsForm>) => onChange({...value, ...changes})
+    return (
+        <>
+            <fieldset className="field">
+                <legend className="label">Budget</legend>
+                <span className="hint">
+                    Roughly what to spend{giftsEach > 1 ? ' on each present' : ''}. Leave it empty for no budget.
+                </span>
+                <span className="inline-form budget-input">
+                    <select value={value.currency} disabled={disabled} onChange={e => set({currency: e.target.value as Currency})} aria-label="Currency">
+                        {currencies.map(c => <option key={c} value={c}>{currencySymbol(c)}</option>)}
+                    </select>
+                    <input type="number" inputMode="numeric" min={1} max={limits.budget} step={1} value={value.amount} disabled={disabled}
+                        onChange={e => set({amount: e.target.value})} placeholder="20" aria-label="Budget amount" />
+                </span>
+            </fieldset>
+            <label className="field">
+                <span className="label">Presents on</span>
+                <span className="hint">The day everyone swaps presents.</span>
+                <span className="inline-form">
+                    <input type="date" value={value.giftDay} disabled={disabled} onChange={e => set({giftDay: e.target.value})} />
+                    <button type="button" className="button button-small" disabled={disabled} onClick={() => set({giftDay: christmasEve})}>Christmas Eve</button>
+                    <button type="button" className="button button-small" disabled={disabled} onClick={() => set({giftDay: christmasDay})}>Christmas Day</button>
+                    {value.giftDay && <button type="button" className="button button-small" disabled={disabled} onClick={() => set({giftDay: ''})}>Clear</button>}
+                </span>
+            </label>
+            <label className="field">
+                <span className="label">Message for everyone</span>
+                <span className="hint">Where and when you're meeting, a theme, anything else. Everyone sees it, before and after they open their name.</span>
+                <textarea value={value.message} disabled={disabled} onChange={e => set({message: e.target.value})} rows={3}
+                    maxLength={limits.message} placeholder="At Gran's on Christmas Eve, from 4. Something homemade, if you can." />
+            </label>
+        </>
+    )
+}
+
+// A draw's details, changed whenever (before names are drawn or after),
+// saved together. (Keyed by its draw on what's saved, so it starts afresh
+// once they are.)
+function DrawDetailsForm({draw, client, act, busy}: {draw: Draw, client: AdminApi, act: (action: () => Promise<Group>) => Promise<boolean>, busy: boolean}) {
+    const [form, setForm] = useState(() => toForm(draw))
+    const changed = JSON.stringify(fromForm(form)) !== JSON.stringify(fromForm(toForm(draw)))
+    return (
+        <form className="stack draw-details" aria-label={`Details for ${draw.name}`} onSubmit={event => {
+            event.preventDefault()
+            void act(() => client.updateDraw(draw.id, fromForm(form)))
+        }}>
+            <DetailsFields value={form} onChange={setForm} giftsEach={draw.giftsEach} disabled={busy} />
+            {changed && <button type="submit" className="button" disabled={busy}>Save details</button>}
+        </form>
     )
 }
 
@@ -662,6 +757,7 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
                 </>
             )}
 
+            <DrawDetailsForm key={JSON.stringify([draw.budget, draw.giftDay, draw.message])} draw={draw} client={client} act={act} busy={busy} />
             <VisibleFrom value={visibleFrom} onChange={setVisibleFrom} />
             {visibleChanged && (
                 <button type="button" className="button" disabled={busy}

@@ -1,4 +1,4 @@
-import type {DrawStatus, Rules} from '../../shared/api.ts'
+import type {DrawDetails, DrawStatus, Rules} from '../../shared/api.ts'
 
 // What the API keeps, and the operations on it. There are two
 // implementations, DynamoDB's (dynamo.ts) and an in-memory one for local
@@ -27,7 +27,7 @@ export type PersonRecord = {
     createdAt: string
 }
 
-export type DrawRecord = {
+export type DrawRecord = DrawDetails & {
     id: string
     name: string
     status: DrawStatus
@@ -87,7 +87,7 @@ export interface Store {
     createDraw(groupId: string, draw: DrawRecord): Promise<void>
     // Fails with ConflictError unless the draw has the expected status.
     updateDraw(groupId: string, drawId: string, expectedStatus: DrawStatus,
-        patch: Partial<Pick<DrawRecord, 'name' | 'participantIds' | 'giftsEach' | 'resultsVisibleFrom'>>): Promise<void>
+        patch: Partial<Pick<DrawRecord, 'name' | 'participantIds' | 'giftsEach' | 'resultsVisibleFrom' | keyof DrawDetails>>): Promise<void>
     // Marks the draw drawn and writes its pairings, all at once, replacing
     // any it had. Fails with ConflictError unless the draw has the expected
     // status and nobody has revealed any pairing it's replacing.

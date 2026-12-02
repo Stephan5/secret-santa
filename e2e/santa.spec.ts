@@ -288,3 +288,33 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     expect(mum.errors).toEqual([])
     await mum.context.close()
 })
+
+test("everyone sees the draw's budget, day and message", async ({page, browser, request}) => {
+    const made = await makeDrawnGroup(request, ['Mum', 'Dad', 'Bill'])
+    const errors = trackErrors(page)
+    await signIn(page, made.group.id)
+
+    // The organiser sets them, after names are drawn
+    const details = page.getByRole('form', {name: 'Details for 2026'})
+    await details.getByLabel('Currency').selectOption('GBP')
+    await details.getByLabel('Budget amount').fill('25')
+    await details.getByRole('button', {name: 'Christmas Eve'}).click()
+    await details.getByLabel('Message for everyone').fill("At Gran's from 4.\nBring a hat.")
+    await details.getByRole('button', {name: 'Save details'}).click()
+    await expect(details.getByRole('button', {name: 'Save details'})).toHaveCount(0)
+
+    // Everyone sees them, before and after opening their name
+    const other = await browser.newContext()
+    const theirs = await other.newPage()
+    await theirs.goto(`/g/${made.group.id}`)
+    await expect(theirs.locator('.draw-facts')).toContainText('£25')
+    await expect(theirs.locator('.draw-facts')).toContainText(/24 December|December 24/)
+    await expect(theirs.getByRole('heading', {name: 'From the organiser'})).toBeVisible()
+    await expect(theirs.getByText("At Gran's from 4.")).toBeVisible()
+    await other.close()
+    const opened = await openName(browser, made.group.id, 'Mum')
+    await expect(opened.page.locator('.draw-facts')).toContainText('£25')
+    await expect(opened.page.getByText('Bring a hat.', {exact: false})).toBeVisible()
+    await opened.context.close()
+    expect(errors).toEqual([])
+})
