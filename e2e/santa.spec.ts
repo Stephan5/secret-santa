@@ -344,6 +344,7 @@ test('the organiser copies a message to send with the link, with the budget and 
 
     await page.getByText('Or copy a message to send with it').click()
     const message = page.getByLabel('Message to send everyone')
+    await expect(message).toHaveValue(/^Names have now been drawn for the Test Christmas Secret Santa 🎁\n/)
     await expect(message).toHaveValue(/Budget: £25/)
     await expect(message).toHaveValue(/Presents on: .*(24 December|December 24)/)
     await expect(message).toHaveValue(new RegExp(`/g/${made.group.id}$`))

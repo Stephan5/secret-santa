@@ -238,7 +238,7 @@ function readEdited(stored: string | null): Edited | null {
 // the day if they're set, and what to do with the link.
 function inviteText(group: Group, draw: Draw | undefined, link: string): string {
     const drawn = draw?.status === 'drawn'
-    const lines = [`🎅 It's Secret Santa time! ${drawn ? 'Names are drawn' : "Names are going in the hat"} for ${group.name}.`]
+    const lines = [`${drawn ? 'Names have now been drawn' : 'Names are going in the hat'} for ${santaOf(group.name)} 🎁`]
     const facts = [
         draw?.budget && `Budget: ${formatBudget(draw.budget)}${draw.giftsEach > 1 ? ' a gift' : ''}`,
         draw && draw.giftsEach > 1 && `You're each buying for ${draw.giftsEach} people.`,
@@ -254,6 +254,13 @@ function inviteText(group: Group, draw: Draw | undefined, link: string): string 
         link,
     )
     return lines.join('\n')
+}
+
+// "the Smith family Secret Santa", from "Smith family", "The Smith family"
+// or "Smith family Secret Santa" alike
+function santaOf(name: string): string {
+    const bare = name.trim().replace(/^the\s+/i, '')
+    return /secret santa/i.test(bare) ? `the ${bare}` : `the ${bare} Secret Santa`
 }
 
 function GroupName({group, setGroup, client, signedOut}: SectionProps) {
