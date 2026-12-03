@@ -409,25 +409,33 @@ export function createApp(options: AppOptions): App {
             const deviceToken = check.text(body.deviceToken, 'The device token', 200, {min: minDeviceToken})
             const deviceHash = sha256(deviceToken)
             // One name a device, so nobody opens theirs and then someone
-            // else's (the organiser, signed in, excepted, to try it out). A
-            // name it already has, it can always see again; one opened
-            // elsewhere, the store turns away.
+            // else's (the organiser too: to try it out, a private window is
+            // a new device). A name it already has, it can always see again;
+            // one opened elsewhere, the store turns away.
             const inDraw = aggregate.pairings.filter(p => p.drawId === found.id)
             const unopened = !inDraw.find(p => p.giverId === person.id)?.revealedAt
             const openedHere = inDraw.find(p => p.giverId !== person.id && p.revealedAt && p.deviceHash === deviceHash)
-            if (unopened && openedHere && !await signedIn(context)) {
+            // Who's asking, as far as can be told, for what to tell them: the
+            // organiser, if they're signed in or it's their name they've
+            // chosen, who can reset it themselves; anyone else, who asks them.
+            // (Not whoever opened the name a device has: whoever's holding it
+            // now could be anyone.)
+            const isOrganiser = (id: string) => id === aggregate.group.organiserId
+            const organiserHere = await signedIn(context)
+            const resetIt = organiserHere ? 'reset it on the organiser page'
+                : isOrganiser(person.id) ? 'sign in as the organiser and reset it'
+                : `ask ${organiserOf(aggregate)} to reset it`
+            if (unopened && openedHere) {
                 const theirs = aggregate.people.find(p => p.id === openedHere.giverId)?.name ?? 'someone else'
-                // (whoever's holding it isn't necessarily whoever opened it,
-                // so ask the organiser, even if it was the organiser's)
-                throw new HttpError(409, 'one-per-device',
-                    `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ask ${organiserOf(aggregate)} to reset ${theirs}'s, then choose yours.`)
+                throw new HttpError(409, 'one-per-device', organiserHere && isOrganiser(openedHere.giverId)
+                    ? "This device has already opened yours, and each device can only open one name."
+                    : `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ${resetIt}, then choose yours.`)
             }
             const result = await store.reveal(aggregate.group.id, found.id, person.id, deviceHash, at.toISOString())
             if (result.outcome === 'elsewhere') {
-                throw new HttpError(409, 'already-revealed',
-                    person.id === aggregate.group.organiserId
-                        ? `Someone's already opened ${person.name}'s on another device. If that wasn't you, sign in as the organiser and reset it.`
-                        : `Someone's already opened ${person.name}'s on another device. If that wasn't ${person.name}, ask ${organiserOf(aggregate)} to reset it.`)
+                throw new HttpError(409, 'already-revealed', isOrganiser(person.id)
+                    ? `Someone's already opened yours on another device. If that wasn't you, ${resetIt}.`
+                    : `Someone's already opened ${person.name}'s on another device. If that wasn't ${person.name}, ${resetIt}.`)
             }
             if (result.outcome === 'missing') throw notFound("That person isn't in this draw.")
             const receivers = result.pairing.receiverIds.map(id => findPerson(aggregate, id))

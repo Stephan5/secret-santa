@@ -125,8 +125,7 @@ function Reveal({groupId, draw, people, organiserName, opened, onRevealed, onSho
     const [checkingHere, setCheckingHere] = useState(() => people.some(p => p.id === revealedHere(draw.id).at(-1)))
     const {remembered} = deviceToken()
     const here = revealedHere(draw.id)
-    // (signed in as the organiser in this tab, this device can open more
-    // than one name, to try it out)
+    // (signed in as the organiser in this tab, to say what to do as them)
     const organiser = adminSession.get(groupId) !== null
     useEffect(() => onShown(shown !== null), [shown, onShown])
 
@@ -213,13 +212,12 @@ function Reveal({groupId, draw, people, organiserName, opened, onRevealed, onSho
                         </button>
                         <p className="hint">
                             Each name opens on one device only, and each device opens one name. If yours says it's
-                            already been opened and it wasn't you, ask {organiserName ?? 'the group organiser'} to reset it.
+                            already been opened and it wasn't you, {organiser ? 'reset it on the organiser page' : `ask ${organiserName ?? 'the group organiser'} to reset it`}.
                         </p>
-                        {organiser && <p className="hint">You're signed in as the organiser, so this device can open more than one.</p>}
                     </form>
                     <div className={`stack confirm ${layer('confirm')}`} inert={off('confirm')}>
                         <p className="confirm-question">You're <strong>{person?.name ?? longest(people)}</strong>?</p>
-                        <p className="hint">Once it's open, only this device will be able to see it{organiser ? '' : ", and it can't open anyone else's"}.</p>
+                        <p className="hint">Once it's open, only this device will be able to see it, and it can't open anyone else's.</p>
                         <div className="row">
                             <button ref={yes} type="button" className="button button-primary" onClick={open} disabled={busy}>
                                 {busy ? 'Opening…' : 'Yes, show me'}
@@ -252,22 +250,9 @@ function Reveal({groupId, draw, people, organiserName, opened, onRevealed, onSho
                  your own, with what's said about the slip below them) */}
             <DrawNotes draw={draw} giftsEach={draw.giftsEach} from={organiserName} ledge={`notes-${draw.id}`} />
             {opened && <StartYourOwn heading="Got another lot to sort?" />}
-            {shown && (
-                <>
-                    {remembered
-                        ? <p className="muted center">This device will remember you, so you can come back if you forget.</p>
-                        : <p className="warning center">This browser can't remember it (are you private browsing?), and it can't be opened again anywhere else, so screenshot it or write it down.</p>}
-                    {organiser
-                        ? (
-                            <p className="center">
-                                <button type="button" className="link-button" onClick={() => { setShown(null); setChosen('') }}>
-                                    Choose another name
-                                </button>
-                            </p>
-                        )
-                        : <></>}
-                </>
-            )}
+            {shown && (remembered
+                ? <p className="muted center">This device will remember you, so you can come back if you forget.</p>
+                : <p className="warning center">This browser can't remember it (are you private browsing?), and it can't be opened again anywhere else, so screenshot it or write it down.</p>)}
         </section>
     )
 }

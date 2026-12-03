@@ -126,27 +126,18 @@ test("a name opened on one phone can't be opened on another, until the organiser
     expect([...errors, ...mum.errors]).toEqual([])
 })
 
-test("a device opens one name only, unless the organiser's signed in on it", async ({page, request}) => {
+test("a device opens one name only, even the organiser's", async ({page, request}) => {
     const {group} = await makeDrawnGroup(request, ['Mum', 'Dad', 'Sue'])
     const errors = trackErrors(page)
-    await page.goto(`/g/${group.id}`)
+    // Signed in as the organiser, in the same tab
+    await signIn(page, group.id)
+    await page.getByRole('link', {name: 'See the page everyone else sees'}).click()
     await page.getByLabel('Who are you?').selectOption({label: 'Mum'})
     await page.getByRole('button', {name: "Show me who I'm buying for"}).click()
+    await expect(page.getByText("only this device will be able to see it, and it can't open anyone else's")).toBeVisible()
     await page.getByRole('button', {name: 'Yes, show me'}).click()
     await expect(page.locator('.slip-name')).toBeVisible()
     await expect(page.getByRole('button', {name: 'Choose another name'})).toHaveCount(0)
-
-    // Signed in as the organiser, in the same tab, it can open more
-    await signIn(page, group.id)
-    await page.getByRole('link', {name: 'See the page everyone else sees'}).click()
-    await page.getByRole('button', {name: 'Choose another name'}).click()
-    await expect(page.getByText("You're signed in as the organiser, so this device can open more than one.")).toBeVisible()
-    for (const name of ['Dad', 'Sue']) {
-        await page.getByLabel('Who are you?').selectOption({label: name})
-        await page.getByRole('button', {name: "Show me who I'm buying for"}).click()
-        await page.getByRole('button', {name: 'Yes, show me'}).click()
-        await page.getByRole('button', {name: 'Choose another name'}).click()
-    }
     expect(errors).toEqual([])
 })
 
@@ -391,7 +382,12 @@ test('everyone is told who is organising, who stays in the hat until they hand i
     await page.locator('.organised-by').getByRole('button', {name: 'Save'}).click()
     await expect(page.locator('.organised-by')).toContainText('Organised by Dad')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toBeVisible()
+    // (still signed in, in this tab, they're told to do it themselves…)
     await page.goto(`/g/${group.id}`)
+    await expect(page.getByText('reset it on the organiser page', {exact: false})).toBeVisible()
+    // (…and everyone else, to ask Dad)
+    await page.evaluate(() => sessionStorage.clear())
+    await page.reload()
     await expect(page.getByText('ask Dad to reset it', {exact: false})).toBeVisible()
     expect(errors).toEqual([])
 })

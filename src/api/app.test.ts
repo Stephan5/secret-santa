@@ -216,18 +216,29 @@ describe('API', () => {
             assert.equal((await admin('PATCH', `/people/${as('Mum')}`, {active: false})).status, 200)
         })
 
-        it('is named when someone needs to ask them to reset a name', async () => {
+        it('is named when someone needs to ask them to reset a name, and told to do it themselves when it is theirs', async () => {
             const {drawn} = setup()
             const {as, reveal} = await drawn(['Mum', 'Dad', 'Sue'])
             await reveal(as('Dad'), device(1))
-            assert.match((await reveal(as('Dad'), device(2))).body.message, /If that wasn't Dad, ask Mum to reset it/)
-            assert.match((await reveal(as('Sue'), device(1))).body.message, /ask Mum to reset Dad's/)
-            // (or, when it's theirs, to do it themselves)
+            assert.match((await reveal(as('Dad'), device(2))).body.message, /If that wasn't Dad, ask Mum to reset it\.$/)
+            assert.match((await reveal(as('Sue'), device(1))).body.message, /already opened Dad's.* If that wasn't you, ask Mum to reset it, then choose yours/)
+            // (choosing the organiser's name, they're told as the organiser)
+            assert.match((await reveal(as('Mum'), device(1))).body.message, /already opened Dad's.* If that wasn't you, sign in as the organiser and reset it, then choose yours/)
             await reveal(as('Mum'), device(3))
-            assert.match((await reveal(as('Mum'), device(4))).body.message, /If that wasn't you, sign in as the organiser and reset it/)
-            // (but not when it's just this device that opened theirs, as
-            // whoever's holding it now could be anyone)
-            assert.match((await reveal(as('Sue'), device(3))).body.message, /If that wasn't you, ask Mum to reset Mum's/)
+            assert.match((await reveal(as('Mum'), device(4))).body.message, /Someone's already opened yours on another device\. If that wasn't you, sign in as the organiser and reset it\.$/)
+            // (but not whoever holds a device that opened the organiser's:
+            // that could be anyone)
+            assert.match((await reveal(as('Sue'), device(3))).body.message, /already opened Mum's.* ask Mum to reset it/)
+        })
+
+        it('tells the organiser, signed in, to reset it on the organiser page', async () => {
+            const {drawn} = setup()
+            const {as, reveal, session} = await drawn(['Mum', 'Dad', 'Sue'])
+            await reveal(as('Mum'), device(1))
+            assert.equal((await reveal(as('Dad'), device(1), session.token)).body.message, 'This device has already opened yours, and each device can only open one name.')
+            await reveal(as('Dad'), device(2))
+            assert.match((await reveal(as('Sue'), device(2), session.token)).body.message, /already opened Dad's.* reset it on the organiser page, then choose yours/)
+            assert.match((await reveal(as('Dad'), device(3), session.token)).body.message, /If that wasn't Dad, reset it on the organiser page\.$/)
         })
     })
 
@@ -506,7 +517,7 @@ describe('API', () => {
             const elsewhere = await reveal(as('Mum'), device(2))
             assert.equal(elsewhere.status, 409)
             assert.equal(elsewhere.body.error, 'already-revealed')
-            assert.match(elsewhere.body.message, /Someone's already opened Mum's on another device/)
+            assert.match(elsewhere.body.message, /Someone's already opened yours on another device/)
 
             // Everyone can see that Mum has looked, but not who she got
             const {body} = await call<Group>('GET', `/api/groups/${id}`)
@@ -547,21 +558,11 @@ describe('API', () => {
             assert.equal((await reveal(as('Sue'), device(1))).status, 200)
         })
 
-        it('lets the organiser, signed in, open more than one on a device', async () => {
-            const {drawn, group, call, setClock} = setup()
+        it('opens just one name on a device, even with the organiser signed in', async () => {
+            const {drawn} = setup()
             const {as, reveal, session} = await drawn()
             assert.equal((await reveal(as('Mum'), device(1), session.token)).status, 200)
-            assert.equal((await reveal(as('Dad'), device(1), session.token)).status, 200)
-            // Another group's organiser doesn't count…
-            const other = await group()
-            assert.equal((await reveal(as('Sue'), device(1), other.session.token)).body.error, 'one-per-device')
-            // …nor does a session that's run out, or one signed out of
-            const out = await drawn()
-            await out.reveal(out.as('Mum'), device(1))
-            await call('DELETE', `/api/groups/${out.id}/sessions`, undefined, {token: out.session.token})
-            assert.equal((await out.reveal(out.as('Dad'), device(1), out.session.token)).body.error, 'one-per-device')
-            setClock('2026-11-23T12:00:00.000Z')
-            assert.equal((await reveal(as('Sue'), device(1), session.token)).body.error, 'one-per-device')
+            assert.equal((await reveal(as('Dad'), device(1), session.token)).body.error, 'one-per-device')
         })
 
         it("turns away people not in the draw, short tokens, and draws not yet drawn", async () => {
