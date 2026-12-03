@@ -1,5 +1,5 @@
 import type {DrawDetails} from '../../shared/api.ts'
-import {formatBudget, formatGiftDay} from '../format.ts'
+import {planOf} from '../format.ts'
 import {Snowdrift} from './Snowdrift.tsx'
 
 // What the organiser's said about a draw, for everyone in it, in a panel of
@@ -7,7 +7,7 @@ import {Snowdrift} from './Snowdrift.tsx'
 // presents are swapped, said as they'd say it, and their message, as they
 // wrote it, line breaks and all.
 export function DrawNotes({draw, giftsEach, ledge}: {draw: DrawDetails, giftsEach: number, ledge: string}) {
-    const plan = planOf(draw, giftsEach)
+    const plan = planOf(draw, giftsEach, (text, key) => <strong key={key} className="nowrap">{text}</strong>)
     if (!plan && !draw.message) return null
     return (
         <section className="card card-ice draw-notes">
@@ -17,17 +17,4 @@ export function DrawNotes({draw, giftsEach, ledge}: {draw: DrawDetails, giftsEac
             {draw.message && <p className="draw-message">{draw.message}</p>}
         </section>
     )
-}
-
-// "Spend around £25 on the gift, and bring it on Thursday 24 December.",
-// or as much of that as there is (with more than one each, "on each gift"
-// and "bring them")
-function planOf({budget, giftDay}: DrawDetails, giftsEach: number) {
-    const several = giftsEach > 1
-    const spend = budget && <>Spend around <strong>{formatBudget(budget)}</strong> on {several ? 'each gift' : 'the gift'}</>
-    const day = giftDay && <strong className="nowrap">{formatGiftDay(giftDay)}</strong>
-    if (spend && day) return <>{spend}, and bring {several ? 'them' : 'it'} on {day}.</>
-    if (spend) return <>{spend}.</>
-    if (day) return <>Bring {several ? 'your gifts' : 'your gift'} on {day}.</>
-    return null
 }

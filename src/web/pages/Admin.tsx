@@ -1,14 +1,15 @@
-import {useCallback, useEffect, useState, type FormEvent} from 'react'
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react'
 import {currencies, type Currency, type Draw, type DrawDetails, type Group, type Person, type Rules} from '../../shared/api.ts'
 import {limits} from '../../shared/limits.ts'
 import {adminApi, adminSession, api, ApiFailure, type AdminApi} from '../api.ts'
 import {CopyLink} from '../components/CopyLink.tsx'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
-import {formatDay, formatFrom, guessCurrency, listOf, plural} from '../format.ts'
+import {formatDay, formatFrom, guessCurrency, listOf, planOf, plural} from '../format.ts'
 import {navigate, paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
 import {moveSnow} from '../snow.ts'
+import {local} from '../storage.ts'
 import {NotFound} from './Home.tsx'
 
 // The organiser's page: the names in the hat, the rules, and the draws.
@@ -128,6 +129,7 @@ function Organiser(props: SectionProps) {
                 <p className="hint">
                     Anyone with the link can open a name, so only send it to the people taking part.
                 </p>
+                <ShareMessage key={group.draws.at(0)?.id ?? 'none'} group={group} link={link} />
             </section>
 
             <People {...props} onRemoved={setRemovals} />
@@ -141,6 +143,121 @@ function Organiser(props: SectionProps) {
             </p>
         </Page>
     )
+}
+
+// A message to send everyone with the link, for the group chat: made up
+// from the latest draw's details, and changed here as the organiser likes
+// before they copy it (the change kept on this device, for that draw,
+// until they start again; keyed on the draw, so another starts afresh).
+// A change is kept with the message as it was made then, so that if the
+// details change after it, it can say so.
+type Edited = {text: string, from: string | null}
+
+function ShareMessage({group, link}: {group: Group, link: string}) {
+    const draw = group.draws.at(0)
+    const key = `santa.share.${group.id}.${draw?.id ?? 'none'}`
+    const made = inviteText(group, draw, link)
+    const [edited, setEdited] = useState(() => readEdited(local.get(key)))
+    const [copied, setCopied] = useState(false)
+    const box = useRef<HTMLTextAreaElement>(null)
+    const text = edited?.text ?? made
+    const changed = edited !== null && edited.text !== made
+    // (last changed before the budget or the day did)
+    const stale = changed && edited.from !== made
+
+    function edit(value: string) {
+        const next = {text: value, from: made}
+        setEdited(next)
+        local.set(key, JSON.stringify(next))
+    }
+
+    function startAgain() {
+        setEdited(null)
+        local.remove(key)
+    }
+
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(text)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2500)
+        } catch {
+            // (no clipboard: select it for copying by hand)
+            box.current?.select()
+        }
+    }
+
+    return (
+        <details className="share-message">
+            <summary>Or copy a message to send with it</summary>
+            <div className="stack">
+                <textarea ref={box} value={text} onChange={e => edit(e.target.value)} rows={9}
+                    aria-label="Message to send everyone" />
+                {changed && !edited.text.includes(link) && (
+                    <p className="warning">The link's not in it any more: put it back, or start again.</p>
+                )}
+                {stale && (
+                    <p className="warning">
+                        The draw's details have changed since you last changed this. Start again to pick them up, or
+                        change them here.
+                    </p>
+                )}
+                <div className="row">
+                    <button type="button" className="button button-primary" onClick={copy}>
+                        <span className="swap">
+                            <span className={copied ? 'swap-off' : undefined}>Copy message</span>
+                            <span className={copied ? undefined : 'swap-off'}>Copied</span>
+                        </span>
+                    </button>
+                    {changed && (
+                        <button type="button" className="button button-quiet" onClick={startAgain}>Start again</button>
+                    )}
+                </div>
+                <p className="hint">
+                    Change it as you like. It picks up the budget and the day from the latest draw, until you change it.
+                </p>
+            </div>
+        </details>
+    )
+}
+
+// (a change kept from before there was more to it than the text: as if
+// made to nothing in particular)
+function readEdited(stored: string | null): Edited | null {
+    if (stored === null) return null
+    try {
+        const parsed = JSON.parse(stored) as Partial<Edited>
+        if (typeof parsed.text === 'string') return {text: parsed.text, from: typeof parsed.from === 'string' ? parsed.from : null}
+    } catch {
+        // (not JSON: the text itself)
+    }
+    return {text: stored, from: null}
+}
+
+// The message to send everyone, as it starts: what it is, how many each is
+// buying for, the budget and the day (as the group page says them) if
+// they're set, and what to do with the link.
+function inviteText(group: Group, draw: Draw | undefined, link: string): string {
+    const drawn = draw?.status === 'drawn'
+    const lines = [`Ho ho ho! ${drawn ? 'Names have now been drawn' : 'Names are going in the hat'} for ${santaOf(group.name)} 🎁`]
+    const plan = draw && [
+        draw.giftsEach > 1 && `You're each buying for ${draw.giftsEach} people.`,
+        planOf(draw, draw.giftsEach, text => text)?.join(''),
+    ].filter(Boolean).join(' ')
+    if (plan) lines.push('', plan)
+    lines.push(
+        '',
+        `${drawn ? 'Open' : "Once they're drawn, open"} this link and pick your name to see who you're buying for. Each can only be opened once, so no peeking.`,
+        link,
+    )
+    return lines.join('\n')
+}
+
+// "the Smith family Secret Santa", from "Smith family", "The Smith family"
+// or "Smith family Secret Santa" alike
+function santaOf(name: string): string {
+    const bare = name.trim().replace(/^the\s+/i, '')
+    return /secret santa/i.test(bare) ? `the ${bare}` : `the ${bare} Secret Santa`
 }
 
 function GroupName({group, setGroup, client, signedOut}: SectionProps) {
