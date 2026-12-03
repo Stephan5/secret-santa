@@ -319,7 +319,7 @@ test("everyone sees the draw's budget, day and message, and who had whom from th
     await theirs.goto(`/g/${made.group.id}`)
     const notes = theirs.locator('.draw-notes')
     await expect(notes.getByRole('heading', {name: 'From Mum'})).toBeVisible()
-    await expect(notes).toContainText(/Spend around £25, and bring it on Thursday,? (24 December|December 24),? 2099\./)
+    await expect(notes).toContainText(/Spend around £25 on the gift, and bring it on Thursday,? (24 December|December 24),? 2099\./)
     await expect(notes).toContainText("At Gran's from 4.")
     await other.close()
     const opened = await openName(browser, made.group.id, 'Mum')
