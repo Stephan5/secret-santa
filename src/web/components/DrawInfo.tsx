@@ -19,10 +19,10 @@ export function DrawNotes({draw, giftsEach, ledge}: {draw: DrawDetails, giftsEac
     )
 }
 
-// "Spend about £25, and bring it on Thursday 24 December.", or as much
+// "Spend around £25, and bring it on Thursday 24 December.", or as much
 // of that as there is
 function planOf({budget, giftDay}: DrawDetails, giftsEach: number) {
-    const spend = budget && <>Spend about <strong>{formatBudget(budget)}</strong>{giftsEach > 1 ? ' on each present' : ''}</>
+    const spend = budget && <>Spend around <strong>{formatBudget(budget)}</strong>{giftsEach > 1 ? ' on each present' : ''}</>
     const day = giftDay && <strong className="nowrap">{formatGiftDay(giftDay)}</strong>
     if (spend && day) return <>{spend}, and bring {giftsEach > 1 ? 'them' : 'it'} on {day}.</>
     if (spend) return <>{spend}.</>
