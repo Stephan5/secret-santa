@@ -72,8 +72,8 @@ const group = (id: string) => `/groups/${encodeURIComponent(id)}`
 export const api = {
     createGroup: (body: CreateGroupRequest) => request<CreateGroupResponse>('POST', '/groups', body),
     getGroup: (id: string) => request<Group>('GET', group(id)),
-    // (with the organiser's session, if this tab has one: signed in, a
-    // device can open more than one name)
+    // (with the organiser's session, if this tab has one, so what it says
+    // is said to them: it opens no more than any other device)
     reveal: (groupId: string, drawId: string, personId: string, deviceToken: string) =>
         request<RevealResponse>('POST', `${group(groupId)}/draws/${drawId}/reveal`, {personId, deviceToken}, adminSession.get(groupId) ?? undefined),
     signIn: (groupId: string, password: string) => request<Session>('POST', `${group(groupId)}/sessions`, {password}),
