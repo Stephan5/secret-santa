@@ -471,3 +471,30 @@ select,
 textarea {
     text-shadow: none;
 }
+
+/* What the organiser's said about a draw (DrawInfo.tsx): the plan, as a
+   sentence, and their message under it, kept to the lines they wrote it in */
+.draw-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.draw-notes h2 {
+    font-size: 1.2rem;
+}
+
+.draw-plan {
+    font-size: 1.1rem;
+}
+
+.draw-message {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+/* (the plan and the message apart, as two things said) */
+.draw-plan + .draw-message {
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line);
+}

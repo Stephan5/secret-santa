@@ -36,9 +36,28 @@ export type Person = {
 
 export type DrawStatus = 'pending' | 'drawn'
 
+// Roughly what to spend on each person: a whole amount, in one of
+// `currencies`.
+export type Budget = {amount: number, currency: Currency}
+
+// (the ones the organiser can pick from; the site's mostly used in the UK)
+export const currencies = ['GBP', 'EUR', 'USD', 'CAD', 'AUD', 'NZD'] as const
+export type Currency = typeof currencies[number]
+
+// What everyone taking part is told about a draw, whenever the organiser
+// likes, before names are drawn or after.
+export type DrawDetails = {
+    budget: Budget | null
+    // The day presents are swapped: a calendar date, "2026-12-25", in no
+    // time zone (Christmas Day is Christmas Day wherever you are).
+    giftDay: string | null
+    // From the organiser, to everyone in the draw: where, when, any theme.
+    message: string | null
+}
+
 export type Pairing = {giverId: string, receiverIds: string[]}
 
-export type Draw = {
+export type Draw = DrawDetails & {
     id: string
     name: string
     status: DrawStatus
@@ -75,8 +94,8 @@ export type LoginRequest = {password: string}
 export type UpdateGroupRequest = {name?: string, rules?: Rules}
 export type AddPersonRequest = {name: string}
 export type UpdatePersonRequest = {name?: string, active?: boolean}
-export type CreateDrawRequest = {name: string, participantIds: string[], giftsEach?: number, resultsVisibleFrom: string | null}
-export type UpdateDrawRequest = {name?: string, participantIds?: string[], giftsEach?: number, resultsVisibleFrom?: string | null}
+export type CreateDrawRequest = Partial<DrawDetails> & {name: string, participantIds: string[], giftsEach?: number, resultsVisibleFrom: string | null}
+export type UpdateDrawRequest = Partial<DrawDetails> & {name?: string, participantIds?: string[], giftsEach?: number, resultsVisibleFrom?: string | null}
 export type RevealRequest = {personId: string, deviceToken: string}
 // changedAt: when who it's for last changed, after it was opened, because
 // someone was taken out of the draw. Null if it hasn't.

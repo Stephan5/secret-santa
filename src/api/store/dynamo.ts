@@ -26,7 +26,7 @@ import {
 //
 //   pk G#<group>   sk GROUP                 name, password hash, rules…
 //                  sk PERSON#<person>       name, active
-//                  sk DRAW#<draw>           name, status, participants…
+//                  sk DRAW#<draw>           name, status, participants, budget…
 //                  sk PAIR#<draw>#<giver>   receivers, revealedAt, deviceHash, changedAt
 //   pk S#<token hash>  sk SESSION           admin sessions, expiring by TTL
 //   pk C#<key>         sk COUNTER           rate limit counters, likewise
@@ -36,6 +36,8 @@ import {
 //
 // Items from before each could buy for more than one have no giftsEach on a
 // draw (one, then) and a single receiverId on a pairing, not receiverIds.
+// (Draws from before they had a budget, a gift day and a message have none,
+// which reads as null, as it would anyway.)
 
 type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number]
 
@@ -148,6 +150,9 @@ export class DynamoStore implements Store {
                 resultsVisibleFrom: (item.resultsVisibleFrom as string | undefined) ?? null,
                 createdAt: item.createdAt as string,
                 drawnAt: (item.drawnAt as string | undefined) ?? null,
+                budget: (item.budget as DrawRecord['budget'] | undefined) ?? null,
+                giftDay: (item.giftDay as string | undefined) ?? null,
+                message: (item.message as string | undefined) ?? null,
             })),
             pairings: of('PAIR#').map(item => ({
                 drawId: item.drawId as string,

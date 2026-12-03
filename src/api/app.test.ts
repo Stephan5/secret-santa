@@ -243,8 +243,61 @@ describe('API', () => {
                     resultsVisibleFrom: '2026-12-25T10:00:00.000Z',
                     createdAt: undefined,
                     drawnAt: null,
+                    budget: null,
+                    giftDay: null,
+                    message: null,
                     results: null,
                 })
+        })
+
+        it("keeps a draw's budget, gift day and message, and changes them whenever", async () => {
+            const {drawn, call} = setup()
+            const {admin, id, drawId, as, reveal} = await drawn()
+            const updated = await admin('PATCH', `/draws/${drawId}`, {
+                budget: {amount: 25, currency: 'GBP'},
+                giftDay: '2026-12-24',
+                message: '  At Gran\'s,   from 4.  \r\n\n\n\nBring   a hat. ',
+            })
+            assert.equal(updated.status, 200, JSON.stringify(updated.body))
+            // (after names are drawn, and after someone's opened theirs)
+            await reveal(as('Mum'), device(1))
+            await admin('PATCH', `/draws/${drawId}`, {giftDay: '2026-12-23'})
+            const {body: g} = await call<Group>('GET', `/api/groups/${id}`)
+            const {budget, giftDay, message} = g.draws[0]
+            assert.deepEqual({budget, giftDay, message}, {
+                budget: {amount: 25, currency: 'GBP'},
+                giftDay: '2026-12-23',
+                message: "At Gran's, from 4.\n\nBring a hat.",
+            })
+            // Cleared
+            const cleared = await admin('PATCH', `/draws/${drawId}`, {budget: null, giftDay: null, message: '  \n '})
+            const draw = cleared.body.draws[0]
+            assert.deepEqual([draw.budget, draw.giftDay, draw.message], [null, null, null])
+        })
+
+        it('checks the details', async () => {
+            const {group} = setup()
+            const {admin, as} = await group()
+            const base = {name: '2026', participantIds: [as('Mum'), as('Dad')], resultsVisibleFrom: null}
+            const created = await admin('POST', '/draws', {...base, budget: {amount: 20, currency: 'EUR'}, giftDay: '2026-12-25', message: 'Hi'})
+            assert.equal(created.status, 200, JSON.stringify(created.body))
+            assert.deepEqual(created.body.draws[0].budget, {amount: 20, currency: 'EUR'})
+            const drawId = created.body.draws[0].id
+            const bad: unknown[] = [
+                {budget: {amount: 0, currency: 'GBP'}},
+                {budget: {amount: 10.5, currency: 'GBP'}},
+                {budget: {amount: 10_001, currency: 'GBP'}},
+                {budget: {amount: 10, currency: 'XYZ'}},
+                {budget: 10},
+                {giftDay: '2026-02-30'},
+                {giftDay: '25/12/2026'},
+                {giftDay: '2026-12-25T00:00:00Z'},
+                {message: 'x'.repeat(1001)},
+                {message: 5},
+            ]
+            for (const patch of bad) {
+                assert.equal((await admin('PATCH', `/draws/${drawId}`, patch)).status, 400, JSON.stringify(patch))
+            }
         })
 
         it('checks a new draw', async () => {

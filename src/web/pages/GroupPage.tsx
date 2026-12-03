@@ -4,10 +4,11 @@ import {adminSession, api, ApiFailure} from '../api.ts'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
 import {Slip} from '../components/Slip.tsx'
 import {changeSeenHere, deviceToken, forgetReveal, rememberChangeSeen, rememberReveal, revealedHere} from '../device.ts'
-import {formatDay, formatWhen, listOf, plural} from '../format.ts'
+import {formatDay, formatFrom, listOf, plural} from '../format.ts'
 import {paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
+import {DrawNotes} from '../components/DrawInfo.tsx'
 import {NotFound} from './Home.tsx'
 
 // The page everyone's sent: pick your name, see who you're buying for.
@@ -71,13 +72,16 @@ export function GroupPage({groupId}: {groupId: string}) {
 function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group: Group, draw: Draw, opened: boolean, onRevealed: () => void, onShown: (shown: boolean) => void, nameOf: (id: string) => string}) {
     if (draw.status === 'pending') {
         return (
-            <section className="card card-gold">
-                <Snowdrift ledge="not-drawn" />
-                <h2 className="draw-title">{draw.name}</h2>
-                <p>Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>
-                <p className="muted">In the hat: {draw.participantIds.map(nameOf).join(', ')}</p>
-                {draw.giftsEach > 1 && <p className="muted">Everyone's buying for {plural(draw.giftsEach, 'person', 'people')} this time.</p>}
-            </section>
+            <>
+                <section className="card card-gold">
+                    <Snowdrift ledge="not-drawn" />
+                    <h2 className="draw-title">{draw.name}</h2>
+                    <p>Names haven't been drawn yet. Check back once the group organiser has drawn them.</p>
+                    <p className="muted">In the hat: {draw.participantIds.map(nameOf).join(', ')}</p>
+                    {draw.giftsEach > 1 && <p className="muted">Everyone's buying for {plural(draw.giftsEach, 'person', 'people')} this time.</p>}
+                </section>
+                <DrawNotes draw={draw} giftsEach={draw.giftsEach} ledge={`notes-${draw.id}`} />
+            </>
         )
     }
     if (draw.results) {
@@ -233,12 +237,15 @@ function Reveal({groupId, draw, people, opened, onRevealed, onShown}: {groupId: 
                         )}
                         <p>{othersKnow(draw.revealedIds.length, people.length, draw.revealedIds.includes(shown.person.id))}</p>
                         {draw.resultsVisibleFrom && (
-                            <p className="muted">Everyone's pairings will be shown here from <span className="nowrap">{formatWhen(draw.resultsVisibleFrom)}</span>.</p>
+                            <p className="muted">Everyone's pairings will be shown here from <span className="nowrap">{formatFrom(draw.resultsVisibleFrom)}</span>.</p>
                         )}
                     </div>
                 )}
             </div>
-            {/* (alongside the slip, with what's said about it below the pair) */}
+            {/* (what the organiser's said under it, whichever step it's on,
+                 and once it's open, alongside the slip, the nudge to start
+                 your own, with what's said about the slip below them) */}
+            <DrawNotes draw={draw} giftsEach={draw.giftsEach} ledge={`notes-${draw.id}`} />
             {opened && <StartYourOwn heading="Got another lot to sort?" />}
             {shown && (
                 <>
@@ -342,7 +349,7 @@ function EarlierDraw({draw, nameOf, colour}: {draw: Draw, nameOf: (id: string) =
                     </details>
                 </>
             )}
-            {!draw.results && draw.resultsVisibleFrom && <p className="muted">{drawn} The full draw results will be shown here from <span className="nowrap">{formatWhen(draw.resultsVisibleFrom)}</span>.</p>}
+            {!draw.results && draw.resultsVisibleFrom && <p className="muted">{drawn} The full draw results will be shown here from <span className="nowrap">{formatFrom(draw.resultsVisibleFrom)}</span>.</p>}
             {!draw.results && !draw.resultsVisibleFrom && <p className="muted">{drawn} The full draw results are being kept secret.</p>}
         </section>
     )
