@@ -4,7 +4,7 @@ import {limits} from '../../shared/limits.ts'
 import {adminApi, adminSession, api, ApiFailure, type AdminApi} from '../api.ts'
 import {CopyLink} from '../components/CopyLink.tsx'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
-import {formatBudget, formatDay, formatFrom, formatGiftDay, guessCurrency, listOf, plural} from '../format.ts'
+import {formatDay, formatFrom, guessCurrency, listOf, planOf, plural} from '../format.ts'
 import {navigate, paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
@@ -235,23 +235,20 @@ function readEdited(stored: string | null): Edited | null {
     return {text: stored, from: null}
 }
 
-// The message to send everyone, as it starts: what it is, the budget and
-// the day if they're set, and what to do with the link.
+// The message to send everyone, as it starts: what it is, how many each is
+// buying for, the budget and the day (as the group page says them) if
+// they're set, and what to do with the link.
 function inviteText(group: Group, draw: Draw | undefined, link: string): string {
     const drawn = draw?.status === 'drawn'
-    const lines = [`🎅 It's Secret Santa time! ${drawn ? 'Names are drawn' : "Names are going in the hat"} for ${group.name}.`]
-    const facts = [
-        draw?.budget && `Budget: ${formatBudget(draw.budget)}${draw.giftsEach > 1 ? ' a gift' : ''}`,
-        draw && draw.giftsEach > 1 && `You're each buying for ${draw.giftsEach} people.`,
-        draw?.giftDay && `Presents on: ${formatGiftDay(draw.giftDay)}`,
-    ].filter(Boolean) as string[]
-    if (facts.length) lines.push('', ...facts)
-    const secret = draw?.resultsVisibleFrom
-        ? `Nobody else can see who you've got, not even me, until ${formatFrom(draw.resultsVisibleFrom)}.`
-        : "Nobody else can see who you've got, not even me."
+    const lines = [`Ho ho ho! ${drawn ? 'Names have now been drawn' : 'Names are going in the hat'} for ${santaOf(group.name)} 🎁`]
+    const plan = draw && [
+        draw.giftsEach > 1 && `You're each buying for ${draw.giftsEach} people.`,
+        planOf(draw, draw.giftsEach, text => text)?.join(''),
+    ].filter(Boolean).join(' ')
+    if (plan) lines.push('', plan)
     lines.push(
         '',
-        `${drawn ? 'Open' : "Once they're drawn, open"} this link and pick your name to see who you're buying for. ${secret}`,
+        `${drawn ? 'Open' : "Once they're drawn, open"} this link and pick your name to see who you're buying for. Each can only be opened once, so no peeking.`,
         link,
     )
     return lines.join('\n')
@@ -298,6 +295,13 @@ function OrganisedBy({group, setGroup, client, signedOut}: SectionProps) {
             <ErrorNote message={error} />
         </form>
     )
+}
+
+// "the Smith family Secret Santa", from "Smith family", "The Smith family"
+// or "Smith family Secret Santa" alike
+function santaOf(name: string): string {
+    const bare = name.trim().replace(/^the\s+/i, '')
+    return /secret santa/i.test(bare) ? `the ${bare}` : `the ${bare} Secret Santa`
 }
 
 function GroupName({group, setGroup, client, signedOut}: SectionProps) {
