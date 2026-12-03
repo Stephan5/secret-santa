@@ -189,7 +189,9 @@ function ShareMessage({group, link}: {group: Group, link: string}) {
     }
 
     return (
-        <details className="share-message">
+        // (no class name with "share" in it: ad blockers' social lists hide
+        // .share-message, and others like it, as share buttons)
+        <details>
             <summary>Or copy a message to send with it</summary>
             <div className="stack">
                 <textarea ref={box} value={text} onChange={e => edit(e.target.value)} rows={9}
