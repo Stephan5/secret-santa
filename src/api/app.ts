@@ -93,6 +93,10 @@ export function createApp(options: AppOptions): App {
         return found
     }
 
+    // Who to ask: the organiser, by name if they've given it
+    const organiserOf = (aggregate: GroupAggregate) =>
+        aggregate.people.find(p => p.id === aggregate.group.organiserId)?.name ?? 'the group organiser'
+
     const anyoneLooked = (aggregate: GroupAggregate, drawId: string) =>
         aggregate.pairings.some(p => p.drawId === drawId && p.revealedAt)
 
@@ -185,21 +189,23 @@ export function createApp(options: AppOptions): App {
             }
             const name = check.text(body.name, 'The name', limits.groupName)
             const adminPassword = check.password(body.adminPassword, 'The password', limits.passwordMin, limits.passwordMax)
-            const people = names(body.people ?? [])
+            // (the organiser first, always in the hat)
+            const people = names([check.text(body.organiser, 'Your name', limits.personName), ...check.array(body.people ?? [], 'People', limits.peoplePerGroup - 1)])
             const createdAt = at.toISOString()
+            // (each a millisecond apart, so they keep the order they were given in)
+            const records = people.map((personName, i): PersonRecord => ({
+                id: newId(), name: personName, active: true, createdAt: new Date(at.getTime() + i).toISOString(),
+            }))
             const group = {
                 id: newGroupId(),
                 name,
+                organiserId: records[0].id,
                 adminPasswordHash: await hashPassword(adminPassword, passwordCost),
                 rules: defaultRules,
                 createdAt,
                 failedLogins: 0,
                 lockedUntil: null,
             }
-            // (each a millisecond apart, so they keep the order they were given in)
-            const records = people.map((personName, i): PersonRecord => ({
-                id: newId(), name: personName, active: true, createdAt: new Date(at.getTime() + i).toISOString(),
-            }))
             await store.createGroup(group, records)
             const response: CreateGroupResponse = {
                 group: groupView({group, people: records, draws: [], pairings: []}, at),
@@ -244,8 +250,16 @@ export function createApp(options: AppOptions): App {
         ['PATCH', '/api/groups/:groupId', async context => {
             const aggregate = await admin(context)
             const {body} = context
+            let organiserId: string | undefined
+            if (body.organiserId !== undefined) {
+                if (typeof body.organiserId !== 'string') throw badRequest('The organiser must be an id.')
+                const person = findPerson(aggregate, body.organiserId)
+                if (!person.active) throw badRequest(`${person.name} has been taken out of the hat, so can't organise.`)
+                organiserId = person.id
+            }
             await store.updateGroup(aggregate.group.id, {
                 name: body.name === undefined ? undefined : check.text(body.name, 'The name', limits.groupName),
+                organiserId,
                 rules: body.rules === undefined ? undefined : rules(aggregate, body.rules),
             })
             return view(aggregate.group.id, context.now)
@@ -275,6 +289,9 @@ export function createApp(options: AppOptions): App {
             // (a removed person can share a name; one in the hat, or coming back to it, can't)
             if ((active ?? person.active) && (name !== undefined || restoring)) {
                 checkNameFree(aggregate, name ?? person.name, person.id)
+            }
+            if (active === false && person.id === aggregate.group.organiserId) {
+                throw conflict(`${person.name}'s organising, so stays in the hat. Make someone else the organiser first.`)
             }
             if (active === false) {
                 const inPending = aggregate.draws.find(d => d.status === 'pending' && d.participantIds.includes(person.id))
@@ -400,13 +417,17 @@ export function createApp(options: AppOptions): App {
             const openedHere = inDraw.find(p => p.giverId !== person.id && p.revealedAt && p.deviceHash === deviceHash)
             if (unopened && openedHere && !await signedIn(context)) {
                 const theirs = aggregate.people.find(p => p.id === openedHere.giverId)?.name ?? 'someone else'
+                // (whoever's holding it isn't necessarily whoever opened it,
+                // so ask the organiser, even if it was the organiser's)
                 throw new HttpError(409, 'one-per-device',
-                    `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ask the group organiser to reset ${theirs}'s, then choose yours.`)
+                    `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ask ${organiserOf(aggregate)} to reset ${theirs}'s, then choose yours.`)
             }
             const result = await store.reveal(aggregate.group.id, found.id, person.id, deviceHash, at.toISOString())
             if (result.outcome === 'elsewhere') {
                 throw new HttpError(409, 'already-revealed',
-                    `Someone's already opened ${person.name}'s on another device. If that wasn't ${person.name}, ask the group organiser to reset it.`)
+                    person.id === aggregate.group.organiserId
+                        ? `Someone's already opened ${person.name}'s on another device. If that wasn't you, sign in as the organiser and reset it.`
+                        : `Someone's already opened ${person.name}'s on another device. If that wasn't ${person.name}, ask ${organiserOf(aggregate)} to reset it.`)
             }
             if (result.outcome === 'missing') throw notFound("That person isn't in this draw.")
             const receivers = result.pairing.receiverIds.map(id => findPerson(aggregate, id))

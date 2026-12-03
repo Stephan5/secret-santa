@@ -79,6 +79,9 @@ export type Draw = DrawDetails & {
 export type Group = {
     id: string
     name: string
+    // Whoever started it, who's always one of its people. Null for those
+    // started before it was asked, until the organiser says who they are.
+    organiserId: string | null
     people: Person[]
     rules: Rules
     // Newest first
@@ -88,10 +91,11 @@ export type Group = {
 
 export type Session = {token: string, expiresAt: string}
 
-export type CreateGroupRequest = {name: string, adminPassword: string, people: string[]}
+// organiser: their name, put in the hat first; people: everyone else's
+export type CreateGroupRequest = {name: string, adminPassword: string, organiser: string, people: string[]}
 export type CreateGroupResponse = {group: Group, session: Session}
 export type LoginRequest = {password: string}
-export type UpdateGroupRequest = {name?: string, rules?: Rules}
+export type UpdateGroupRequest = {name?: string, rules?: Rules, organiserId?: string}
 export type AddPersonRequest = {name: string}
 export type UpdatePersonRequest = {name?: string, active?: boolean}
 export type CreateDrawRequest = Partial<DrawDetails> & {name: string, participantIds: string[], giftsEach?: number, resultsVisibleFrom: string | null}

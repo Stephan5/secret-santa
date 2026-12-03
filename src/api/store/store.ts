@@ -13,6 +13,8 @@ export type GroupRecord = {
     id: string
     name: string
     adminPasswordHash: string
+    // One of its people
+    organiserId: string | null
     rules: Rules
     createdAt: string
     // Wrong admin passwords in a row, and when the lock they earned ends
@@ -77,7 +79,7 @@ export interface Store {
     getGroup(groupId: string): Promise<GroupAggregate | null>
     // Fails with ConflictError if the id is taken.
     createGroup(group: GroupRecord, people: PersonRecord[]): Promise<void>
-    updateGroup(groupId: string, patch: Partial<Pick<GroupRecord, 'name' | 'rules' | 'failedLogins' | 'lockedUntil'>>): Promise<void>
+    updateGroup(groupId: string, patch: Partial<Pick<GroupRecord, 'name' | 'organiserId' | 'rules' | 'failedLogins' | 'lockedUntil'>>): Promise<void>
 
     // Fails with ConflictError if the id is taken.
     addPerson(groupId: string, person: PersonRecord): Promise<void>

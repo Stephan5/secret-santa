@@ -5,29 +5,32 @@ import {ErrorNote, Page} from '../components/Page.tsx'
 import {plural} from '../format.ts'
 import {navigate, paths} from '../router.ts'
 
-// The names typed, one a line, tidied, and what's wrong with them, if
-// anything.
-function readNames(text: string): {names: string[], problem: string | null} {
-    const names = text.split('\n').map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean)
+const tidy = (name: string) => name.trim().replace(/\s+/g, ' ')
+
+// Everyone else's names, typed one a line, tidied, and what's wrong with
+// them, the organiser's with them, if anything.
+function readNames(yours: string, text: string): {names: string[], problem: string | null} {
+    const names = text.split('\n').map(tidy).filter(Boolean)
     const seen = new Set<string>()
-    for (const name of names) {
+    for (const name of [tidy(yours), ...names].filter(Boolean)) {
         const key = name.toLocaleLowerCase()
         if (seen.has(key)) return {names, problem: `${name} is in the hat twice.`}
         seen.add(key)
         if (name.length > limits.personName) return {names, problem: `${name} is too long: at most ${limits.personName} characters.`}
     }
-    if (names.length > limits.peoplePerGroup) return {names, problem: `The hat holds at most ${limits.peoplePerGroup} names.`}
+    if (names.length + 1 > limits.peoplePerGroup) return {names, problem: `The hat holds at most ${limits.peoplePerGroup} names, yours included.`}
     return {names, problem: null}
 }
 
 export function Create() {
     const [name, setName] = useState('')
+    const [yours, setYours] = useState('')
     const [namesText, setNamesText] = useState('')
     const [password, setPassword] = useState('')
     const [confirm, setConfirm] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
-    const {names, problem} = readNames(namesText)
+    const {names, problem} = readNames(yours, namesText)
 
     async function submit(event: FormEvent) {
         event.preventDefault()
@@ -37,7 +40,7 @@ export function Create() {
         if (password !== confirm) return setError("The passwords don't match.")
         setBusy(true)
         try {
-            const {group, session} = await api.createGroup({name, adminPassword: password, people: names})
+            const {group, session} = await api.createGroup({name, adminPassword: password, organiser: yours, people: names})
             adminSession.set(group.id, session.token)
             navigate(paths.admin(group.id))
         } catch (failure) {
@@ -57,11 +60,17 @@ export function Create() {
                 </label>
 
                 <label className="field">
-                    <span className="label">Names in the hat</span>
+                    <span className="label">Your name</span>
+                    <input value={yours} onChange={e => setYours(e.target.value)} required maxLength={limits.personName}
+                        placeholder="Arthur" autoComplete="given-name" />
+                </label>
+
+                <label className="field">
+                    <span className="label">Everyone else</span>
                     <span className="hint">One person per line. You can add more, or take some out, later.</span>
-                    <textarea value={namesText} onChange={e => setNamesText(e.target.value)} rows={7}
-                        placeholder={'Arthur\nFord\nTrillian\nZaphod\n…'} autoComplete="off" />
-                    {names.length > 0 && <span className="hint" aria-live="polite">{plural(names.length, 'name')}</span>}
+                    <textarea value={namesText} onChange={e => setNamesText(e.target.value)} rows={6}
+                        placeholder={'Ford\nTrillian\nZaphod\n…'} autoComplete="off" />
+                    {names.length > 0 && <span className="hint" aria-live="polite">{plural(names.length + 1, 'name')} in the hat, with yours</span>}
                 </label>
 
                 <fieldset className="field">

@@ -120,6 +120,7 @@ function Organiser(props: SectionProps) {
             <header className="group-head">
                 <p className="eyebrow">Organiser</p>
                 <GroupName {...props} />
+                <OrganisedBy {...props} />
             </header>
 
             <section className="card card-gold stack">
@@ -253,6 +254,49 @@ function inviteText(group: Group, draw: Draw | undefined, link: string): string 
     return lines.join('\n')
 }
 
+// Who's organising: always someone in the hat, who everyone's told to ask
+// when something's wrong, and who signs the message on each draw. Handed to
+// someone else here. (Asked for, for those started before it was.)
+function OrganisedBy({group, setGroup, client, signedOut}: SectionProps) {
+    const organiser = group.people.find(p => p.id === group.organiserId) ?? null
+    const [choosing, setChoosing] = useState(false)
+    const [chosen, setChosen] = useState('')
+    const {act, busy, error} = useAction(setGroup, signedOut)
+    const active = group.people.filter(p => p.active)
+
+    if (organiser && !choosing) {
+        return (
+            <p className="organised-by">
+                <span>Organised by <strong>{organiser.name}</strong></span>
+                <button type="button" className="key key-violet" onClick={() => { setChosen(organiser.id); setChoosing(true) }}>Change</button>
+            </p>
+        )
+    }
+    return (
+        <form className="inline-form organised-by" onSubmit={async event => {
+            event.preventDefault()
+            if (await act(() => client.setOrganiser(chosen))) setChoosing(false)
+        }}>
+            <label className="field">
+                <span className="hint">
+                    {organiser
+                        ? "Who's organising now? They'll need the password."
+                        : "Who's organising? Everyone will see it, so they know who to ask."}
+                </span>
+                <span className="inline-form">
+                    <select value={chosen} onChange={e => setChosen(e.target.value)} required aria-label="Organiser">
+                        <option value="">Choose…</option>
+                        {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                    <button type="submit" className="button button-primary" disabled={busy || !chosen}>Save</button>
+                    {organiser && <button type="button" className="button" onClick={() => setChoosing(false)}>Cancel</button>}
+                </span>
+            </label>
+            <ErrorNote message={error} />
+        </form>
+    )
+}
+
 // "the Smith family Secret Santa", from "Smith family", "The Smith family"
 // or "Smith family Secret Santa" alike
 function santaOf(name: string): string {
@@ -267,7 +311,7 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
 
     if (!editing) {
         return (
-            <div className="title-row">
+            <div className="title-row group-title">
                 <h1>{group.name}</h1>
                 <button type="button" className="key key-violet" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
             </div>
@@ -361,11 +405,21 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
                             </form>
                         ) : (
                             <>
-                                <span className="person-name">{person.name}</span>
+                                {person.id === group.organiserId ? (
+                                    // (the badge going under the name, short of room, not the keys)
+                                    <span className="person-label">
+                                        <span className="person-name">{person.name}</span>
+                                        <span className="badge badge-organiser">Organiser</span>
+                                    </span>
+                                ) : <span className="person-name">{person.name}</span>}
                                 <span className="actions">
                                     <button type="button" className="key key-violet" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
-                                    <button type="button" className="key key-red" onClick={() => startRemoving(person)} disabled={busy || leaving === person.id}
-                                        aria-label={`Take ${person.name} out of the hat`}>Take out</button>
+                                    {/* (the organiser stays in the hat, unless someone else takes
+                                        over: a blank the button's size keeps their Rename in line) */}
+                                    {person.id !== group.organiserId ? (
+                                        <button type="button" className="key key-red" onClick={() => startRemoving(person)} disabled={busy || leaving === person.id}
+                                            aria-label={`Take ${person.name} out of the hat`}>Take out</button>
+                                    ) : <span className="key key-blank" aria-hidden="true">Take out</span>}
                                 </span>
                                 {leaving === person.id && <Leaving person={person} draws={drawsWith(group, person)} busy={busy}
                                     onChoose={fromDrawn => remove(person, fromDrawn)} onCancel={() => setLeaving(null)} />}

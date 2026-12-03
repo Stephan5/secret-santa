@@ -22,7 +22,8 @@ test('an organiser sets up a Secret Santa, and everyone opens their name', async
     await page.goto('/')
     await page.getByRole('link', {name: 'Start a Secret Santa'}).click()
     await page.getByLabel("What's it called?").fill('My Group')
-    await page.getByLabel('Names in the hat').fill('Mum\nDad\nBill\n')
+    await page.getByLabel('Your name').fill('Mum')
+    await page.getByLabel('Everyone else').fill('Dad\nBill\n')
     await page.getByLabel('Password', {exact: true}).fill('mince pies')
     await page.getByLabel('Password again').fill('mince pies')
     await page.getByRole('button', {name: 'Start it'}).click()
@@ -317,7 +318,7 @@ test("everyone sees the draw's budget, day and message, and who had whom from th
     const theirs = await other.newPage()
     await theirs.goto(`/g/${made.group.id}`)
     const notes = theirs.locator('.draw-notes')
-    await expect(notes.getByRole('heading', {name: 'From the organiser'})).toBeVisible()
+    await expect(notes.getByRole('heading', {name: 'From Mum'})).toBeVisible()
     await expect(notes).toContainText(/Spend around £25 on the gift, and bring it on Thursday,? (24 December|December 24),? 2099\./)
     await expect(notes).toContainText("At Gran's from 4.")
     await other.close()
@@ -367,5 +368,30 @@ test('the organiser copies a message to send with the link, with the budget and 
     await expect(message).toHaveValue(/Spend around £30/)
     await expect(message).not.toHaveValue(/See you there!/)
     await expect(page.getByText("The draw's details have changed")).toHaveCount(0)
+    expect(errors).toEqual([])
+})
+
+test('everyone is told who is organising, who stays in the hat until they hand it over', async ({page, request}) => {
+    const {group} = await makeDrawnGroup(request, ['Mum', 'Dad', 'Sue'])
+    const errors = trackErrors(page)
+
+    // Everyone's told who to ask
+    await page.goto(`/g/${group.id}`)
+    await expect(page.getByText('ask Mum to reset it', {exact: false})).toBeVisible()
+
+    // The organiser can't take themselves out of the hat…
+    await signIn(page, group.id)
+    await expect(page.locator('.organised-by')).toContainText('Organised by Mum')
+    await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toHaveCount(0)
+    await expect(page.getByRole('button', {name: 'Take Dad out of the hat'})).toBeVisible()
+
+    // …until someone else takes over
+    await page.locator('.organised-by').getByRole('button', {name: 'Change'}).click()
+    await page.getByLabel('Organiser', {exact: true}).selectOption({label: 'Dad'})
+    await page.locator('.organised-by').getByRole('button', {name: 'Save'}).click()
+    await expect(page.locator('.organised-by')).toContainText('Organised by Dad')
+    await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toBeVisible()
+    await page.goto(`/g/${group.id}`)
+    await expect(page.getByText('ask Dad to reset it', {exact: false})).toBeVisible()
     expect(errors).toEqual([])
 })
