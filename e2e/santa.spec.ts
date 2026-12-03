@@ -333,6 +333,13 @@ test('the organiser copies a message to send with the link, with the budget and 
     const errors = trackErrors(page)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await signIn(page, made.group.id)
+    // (as ad blockers' social lists would, hiding share buttons: they hide
+    // .share-message, and plenty like it)
+    await page.evaluate(() => {
+        const blocker = new CSSStyleSheet()
+        blocker.replaceSync('[class*="share"], [id*="share"] { display: none !important; }')
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, blocker]
+    })
 
     await page.getByText('Or copy a message to send with it').click()
     const message = page.getByLabel('Message to send everyone')
