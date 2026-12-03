@@ -346,7 +346,7 @@ test('the organiser copies a message to send with the link, with the budget and 
     const message = page.getByLabel('Message to send everyone')
     await expect(message).toHaveValue(/^Ho ho ho! Names have now been drawn for the Test Christmas Secret Santa 🎁\n/)
     await expect(message).toHaveValue(/\n\nSpend around £25 on the gift, and bring it on Thursday,? (24 December|December 24),? 2099\.\n/)
-    await expect(message).toHaveValue(/each name only opens on one device, and each device only opens one name\. So no peeking!/)
+    await expect(message).toHaveValue(/pick your name to see who you're buying for\. Each can only be opened once, so no peeking\.\n/)
     await expect(message).toHaveValue(new RegExp(`/g/${made.group.id}$`))
     await message.fill(`${await message.inputValue()}\nSee you there!`)
     await page.getByRole('button', {name: 'Copy message'}).click()

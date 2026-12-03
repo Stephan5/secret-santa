@@ -236,8 +236,7 @@ function readEdited(stored: string | null): Edited | null {
 
 // The message to send everyone, as it starts: what it is, how many each is
 // buying for, the budget and the day (as the group page says them) if
-// they're set, what to do with the link, and that a name, once opened,
-// stays on that device (and that device on that name).
+// they're set, and what to do with the link.
 function inviteText(group: Group, draw: Draw | undefined, link: string): string {
     const drawn = draw?.status === 'drawn'
     const lines = [`Ho ho ho! ${drawn ? 'Names have now been drawn' : 'Names are going in the hat'} for ${santaOf(group.name)} 🎁`]
@@ -246,14 +245,9 @@ function inviteText(group: Group, draw: Draw | undefined, link: string): string 
         planOf(draw, draw.giftsEach, text => text)?.join(''),
     ].filter(Boolean).join(' ')
     if (plan) lines.push('', plan)
-    const secret = draw?.resultsVisibleFrom
-        ? `Nobody else can see who you've got, not even me, until ${formatFrom(draw.resultsVisibleFrom)}.`
-        : "Nobody else can see who you've got, not even me."
     lines.push(
         '',
-        `${drawn ? 'Open' : "Once they're drawn, open"} this link and pick your name to see who you're buying for. ${secret}`,
-        '',
-        "Do it on the phone you'll want to check it on later: each name only opens on one device, and each device only opens one name. So no peeking! Open someone else's and you're stuck with theirs, and they'll know someone's had a look.",
+        `${drawn ? 'Open' : "Once they're drawn, open"} this link and pick your name to see who you're buying for. Each can only be opened once, so no peeking.`,
         link,
     )
     return lines.join('\n')
