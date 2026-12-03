@@ -405,15 +405,21 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
                             </form>
                         ) : (
                             <>
-                                <span className="person-name">{person.name}</span>
-                                {person.id === group.organiserId && <span className="badge badge-organiser">Organiser</span>}
+                                {person.id === group.organiserId ? (
+                                    // (the badge going under the name, short of room, not the keys)
+                                    <span className="person-label">
+                                        <span className="person-name">{person.name}</span>
+                                        <span className="badge badge-organiser">Organiser</span>
+                                    </span>
+                                ) : <span className="person-name">{person.name}</span>}
                                 <span className="actions">
                                     <button type="button" className="key key-violet" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
-                                    {/* (the organiser stays in the hat, unless someone else takes over) */}
-                                    {person.id !== group.organiserId && (
+                                    {/* (the organiser stays in the hat, unless someone else takes
+                                        over: a blank the button's size keeps their Rename in line) */}
+                                    {person.id !== group.organiserId ? (
                                         <button type="button" className="key key-red" onClick={() => startRemoving(person)} disabled={busy || leaving === person.id}
                                             aria-label={`Take ${person.name} out of the hat`}>Take out</button>
-                                    )}
+                                    ) : <span className="key key-blank" aria-hidden="true">Take out</span>}
                                 </span>
                                 {leaving === person.id && <Leaving person={person} draws={drawsWith(group, person)} busy={busy}
                                     onChoose={fromDrawn => remove(person, fromDrawn)} onCancel={() => setLeaving(null)} />}

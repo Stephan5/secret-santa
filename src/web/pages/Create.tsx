@@ -61,7 +61,6 @@ export function Create() {
 
                 <label className="field">
                     <span className="label">Your name</span>
-                    <span className="hint">You're in the hat too. Everyone will see you're organising it, so they know who to ask.</span>
                     <input value={yours} onChange={e => setYours(e.target.value)} required maxLength={limits.personName}
                         placeholder="Arthur" autoComplete="given-name" />
                 </label>

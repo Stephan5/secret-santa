@@ -599,6 +599,7 @@ input[type='checkbox'] {
 .key-violet { background: var(--key-violet); }
 .key-gold { background: var(--key-gold); }
 .key-red { background: var(--key-red); }
+.key-blank { display: inline-block; visibility: hidden; }
 .key-green { background: var(--key-green); }
 
 .key:hover:not(:disabled) {
@@ -791,8 +792,22 @@ input[type='checkbox'] {
     color: var(--ink);
 }
 
+.person-label {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+    /* (as narrow as the name, or the badge, gets, but not breaking the name
+       mid-word to make room) */
+    min-width: min-content;
+}
+
+.person-label .person-name {
+    overflow-wrap: break-word;
+}
+
 .badge-organiser {
-    margin-right: auto;
     background: color-mix(in srgb, var(--tinsel-violet) 18%, transparent);
     color: var(--tinsel-violet);
 }
