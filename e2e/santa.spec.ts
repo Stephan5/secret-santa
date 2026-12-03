@@ -289,22 +289,59 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     await mum.context.close()
 })
 
-test("everyone sees the draw's budget, day and message, and the organiser copies a message to send with the link", async ({page, browser, request, context}) => {
+test("everyone sees the draw's budget, day and message, and who had whom from the day after", async ({page, browser, request}) => {
     const made = await makeDrawnGroup(request, ['Mum', 'Dad', 'Bill'])
     const errors = trackErrors(page)
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await signIn(page, made.group.id)
 
     // The organiser sets them, after names are drawn
     const details = page.getByRole('form', {name: 'Details for 2026'})
+    const whoHadWhom = details.getByLabel('Who had whom')
+    // (nothing to show the results after till there's a day)
+    await expect(whoHadWhom.locator('option[value="after"]')).toHaveJSProperty('disabled', true)
+    await details.getByRole('button', {name: 'Christmas Eve'}).click()
+    await expect(details.getByLabel('Presents on')).toHaveValue(`${new Date().getFullYear()}-12-24`)
+    // (a day still to come, whenever this runs)
+    await details.getByLabel('Presents on').fill('2099-12-24')
+    await whoHadWhom.selectOption('after')
+    await expect(details.getByText(/full draw results here from Friday,? (25 December|December 25),? 2099, the day after/)).toBeVisible()
     await details.getByLabel('Currency').selectOption('GBP')
     await details.getByLabel('Budget amount').fill('25')
-    await details.getByRole('button', {name: 'Christmas Eve'}).click()
     await details.getByLabel('Message for everyone').fill("At Gran's from 4.\nBring a hat.")
     await details.getByRole('button', {name: 'Save details'}).click()
     await expect(details.getByRole('button', {name: 'Save details'})).toHaveCount(0)
+    await expect(whoHadWhom).toHaveValue('after')
 
-    // …and copies a message to send everyone, with them and the link in it
+    // Everyone sees them, before and after opening their name
+    const other = await browser.newContext()
+    const theirs = await other.newPage()
+    await theirs.goto(`/g/${made.group.id}`)
+    const notes = theirs.locator('.draw-notes')
+    await expect(notes.getByRole('heading', {name: 'From the organiser'})).toBeVisible()
+    await expect(notes).toContainText(/Spend about £25, and bring it on Thursday,? (24 December|December 24),? 2099\./)
+    await expect(notes).toContainText("At Gran's from 4.")
+    await other.close()
+    const opened = await openName(browser, made.group.id, 'Mum')
+    await expect(opened.page.locator('.draw-notes')).toContainText('Bring a hat.')
+    await expect(opened.page.getByText(/pairings will be shown here from Friday,? (25 December|December 25),? 2099\./)).toBeVisible()
+    await opened.context.close()
+
+    // Moving the day moves when they're shown
+    await details.getByLabel('Presents on').fill('2099-12-23')
+    await details.getByRole('button', {name: 'Save details'}).click()
+    await expect(details.getByRole('button', {name: 'Save details'})).toHaveCount(0)
+    await expect(whoHadWhom).toHaveValue('after')
+    await expect(details.getByText(/from Thursday,? (24 December|December 24),? 2099/)).toBeVisible()
+    expect(errors).toEqual([])
+})
+
+test('the organiser copies a message to send with the link, with the budget and the day in it', async ({page, request, context}) => {
+    const made = await makeDrawnGroup(request, ['Mum', 'Dad', 'Bill'])
+    await made.admin('PATCH', `/draws/${made.drawId}`, {budget: {amount: 25, currency: 'GBP'}, giftDay: '2099-12-24'})
+    const errors = trackErrors(page)
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await signIn(page, made.group.id)
+
     await page.getByText('Or copy a message to send with it').click()
     const message = page.getByLabel('Message to send everyone')
     await expect(message).toHaveValue(/Budget: £25/)
@@ -320,19 +357,5 @@ test("everyone sees the draw's budget, day and message, and the organiser copies
     await expect(message).toHaveValue(/See you there!$/)
     await page.getByRole('button', {name: 'Start again'}).click()
     await expect(message).not.toHaveValue(/See you there!/)
-
-    // Everyone sees them, before and after opening their name
-    const other = await browser.newContext()
-    const theirs = await other.newPage()
-    await theirs.goto(`/g/${made.group.id}`)
-    await expect(theirs.locator('.draw-facts')).toContainText('£25')
-    await expect(theirs.locator('.draw-facts')).toContainText(/24 December|December 24/)
-    await expect(theirs.getByRole('heading', {name: 'From the organiser'})).toBeVisible()
-    await expect(theirs.getByText("At Gran's from 4.")).toBeVisible()
-    await other.close()
-    const opened = await openName(browser, made.group.id, 'Mum')
-    await expect(opened.page.locator('.draw-facts')).toContainText('£25')
-    await expect(opened.page.getByText('Bring a hat.', {exact: false})).toBeVisible()
-    await opened.context.close()
     expect(errors).toEqual([])
 })
