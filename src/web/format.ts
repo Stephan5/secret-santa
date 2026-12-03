@@ -1,4 +1,4 @@
-import type {Budget, Currency} from '../shared/api.ts'
+import type {Budget, Currency, DrawDetails} from '../shared/api.ts'
 
 // Dates, counts and money in words, in the viewer's own locale and time zone.
 
@@ -64,4 +64,19 @@ export function guessCurrency(): Currency {
     const euro = ['IE', 'FR', 'DE', 'ES', 'IT', 'NL', 'BE', 'AT', 'PT', 'FI', 'GR', 'LU', 'SK', 'SI', 'EE', 'LV', 'LT', 'MT', 'CY', 'HR']
     if (region && euro.includes(region)) return 'EUR'
     return (region && byRegion[region]) || 'GBP'
+}
+
+// "Spend around £25 on the gift, and bring it on Thursday 24 December.",
+// or as much of that as there is (with more than one each, "on each gift"
+// and "bring them"), in pieces, with the budget and the day passed through
+// `mark` to pick them out. The same words are on the group page and in the
+// message the organiser sends round.
+export function planOf<T>({budget, giftDay}: DrawDetails, giftsEach: number, mark: (text: string, key: string) => T): (string | T)[] | null {
+    const several = giftsEach > 1
+    const spend = budget && ['Spend around ', mark(formatBudget(budget), 'budget'), ` on ${several ? 'each gift' : 'the gift'}`]
+    const day = giftDay && mark(formatGiftDay(giftDay), 'day')
+    if (spend && day) return [...spend, `, and bring ${several ? 'them' : 'it'} on `, day, '.']
+    if (spend) return [...spend, '.']
+    if (day) return [`Bring ${several ? 'your gifts' : 'your gift'} on `, day, '.']
+    return null
 }
