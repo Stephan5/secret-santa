@@ -225,6 +225,9 @@ describe('API', () => {
             // (or, when it's theirs, to do it themselves)
             await reveal(as('Mum'), device(3))
             assert.match((await reveal(as('Mum'), device(4))).body.message, /If that wasn't you, sign in as the organiser and reset it/)
+            // (but not when it's just this device that opened theirs, as
+            // whoever's holding it now could be anyone)
+            assert.match((await reveal(as('Sue'), device(3))).body.message, /If that wasn't you, ask Mum to reset Mum's/)
         })
     })
 

@@ -417,11 +417,10 @@ export function createApp(options: AppOptions): App {
             const openedHere = inDraw.find(p => p.giverId !== person.id && p.revealedAt && p.deviceHash === deviceHash)
             if (unopened && openedHere && !await signedIn(context)) {
                 const theirs = aggregate.people.find(p => p.id === openedHere.giverId)?.name ?? 'someone else'
-                const reset = openedHere.giverId === aggregate.group.organiserId
-                    ? `sign in as the organiser and reset ${theirs}'s`
-                    : `ask ${organiserOf(aggregate)} to reset ${theirs}'s`
+                // (whoever's holding it isn't necessarily whoever opened it,
+                // so ask the organiser, even if it was the organiser's)
                 throw new HttpError(409, 'one-per-device',
-                    `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ${reset}, then choose yours.`)
+                    `This device has already opened ${theirs}'s, and each device can only open one name. If that wasn't you, ask ${organiserOf(aggregate)} to reset ${theirs}'s, then choose yours.`)
             }
             const result = await store.reveal(aggregate.group.id, found.id, person.id, deviceHash, at.toISOString())
             if (result.outcome === 'elsewhere') {
