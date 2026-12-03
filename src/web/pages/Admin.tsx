@@ -149,18 +149,26 @@ function Organiser(props: SectionProps) {
 // from the latest draw's details, and changed here as the organiser likes
 // before they copy it (the change kept on this device, for that draw,
 // until they start again; keyed on the draw, so another starts afresh).
+// A change is kept with the message as it was made then, so that if the
+// details change after it, it can say so.
+type Edited = {text: string, from: string | null}
+
 function ShareMessage({group, link}: {group: Group, link: string}) {
     const draw = group.draws.at(0)
     const key = `santa.share.${group.id}.${draw?.id ?? 'none'}`
     const made = inviteText(group, draw, link)
-    const [edited, setEdited] = useState(() => local.get(key))
+    const [edited, setEdited] = useState(() => readEdited(local.get(key)))
     const [copied, setCopied] = useState(false)
     const box = useRef<HTMLTextAreaElement>(null)
-    const text = edited ?? made
+    const text = edited?.text ?? made
+    const changed = edited !== null && edited.text !== made
+    // (last changed before the budget or the day did)
+    const stale = changed && edited.from !== made
 
     function edit(value: string) {
-        setEdited(value)
-        local.set(key, value)
+        const next = {text: value, from: made}
+        setEdited(next)
+        local.set(key, JSON.stringify(next))
     }
 
     function startAgain() {
@@ -185,8 +193,14 @@ function ShareMessage({group, link}: {group: Group, link: string}) {
             <div className="stack">
                 <textarea ref={box} value={text} onChange={e => edit(e.target.value)} rows={9}
                     aria-label="Message to send everyone" />
-                {edited !== null && edited !== made && !edited.includes(link) && (
+                {changed && !edited.text.includes(link) && (
                     <p className="warning">The link's not in it any more: put it back, or start again.</p>
+                )}
+                {stale && (
+                    <p className="warning">
+                        The draw's details have changed since you last changed this. Start again to pick them up, or
+                        change them here.
+                    </p>
                 )}
                 <div className="row">
                     <button type="button" className="button button-primary" onClick={copy}>
@@ -195,7 +209,7 @@ function ShareMessage({group, link}: {group: Group, link: string}) {
                             <span className={copied ? undefined : 'swap-off'}>Copied</span>
                         </span>
                     </button>
-                    {edited !== null && edited !== made && (
+                    {changed && (
                         <button type="button" className="button button-quiet" onClick={startAgain}>Start again</button>
                     )}
                 </div>
@@ -207,13 +221,26 @@ function ShareMessage({group, link}: {group: Group, link: string}) {
     )
 }
 
+// (a change kept from before there was more to it than the text: as if
+// made to nothing in particular)
+function readEdited(stored: string | null): Edited | null {
+    if (stored === null) return null
+    try {
+        const parsed = JSON.parse(stored) as Partial<Edited>
+        if (typeof parsed.text === 'string') return {text: parsed.text, from: typeof parsed.from === 'string' ? parsed.from : null}
+    } catch {
+        // (not JSON: the text itself)
+    }
+    return {text: stored, from: null}
+}
+
 // The message to send everyone, as it starts: what it is, the budget and
 // the day if they're set, and what to do with the link.
 function inviteText(group: Group, draw: Draw | undefined, link: string): string {
     const drawn = draw?.status === 'drawn'
     const lines = [`🎅 It's Secret Santa time! ${drawn ? 'Names are drawn' : "Names are going in the hat"} for ${group.name}.`]
     const facts = [
-        draw?.budget && `Budget: ${formatBudget(draw.budget)}${draw.giftsEach > 1 ? ' a present' : ''}`,
+        draw?.budget && `Budget: ${formatBudget(draw.budget)}${draw.giftsEach > 1 ? ' a gift' : ''}`,
         draw && draw.giftsEach > 1 && `You're each buying for ${draw.giftsEach} people.`,
         draw?.giftDay && `Presents on: ${formatGiftDay(draw.giftDay)}`,
     ].filter(Boolean) as string[]
