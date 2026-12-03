@@ -55,8 +55,6 @@ export type DrawDetails = {
     message: string | null
 }
 
-export const noDetails: DrawDetails = {budget: null, giftDay: null, message: null}
-
 export type Pairing = {giverId: string, receiverIds: string[]}
 
 export type Draw = DrawDetails & {

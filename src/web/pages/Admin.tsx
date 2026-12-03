@@ -4,7 +4,7 @@ import {limits} from '../../shared/limits.ts'
 import {adminApi, adminSession, api, ApiFailure, type AdminApi} from '../api.ts'
 import {CopyLink} from '../components/CopyLink.tsx'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
-import {formatBudget, formatDay, formatGiftDay, formatWhen, fromLocalInput, guessCurrency, listOf, plural, toLocalInput} from '../format.ts'
+import {formatBudget, formatDay, formatFrom, formatGiftDay, guessCurrency, listOf, plural} from '../format.ts'
 import {navigate, paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 import {Snowdrift} from '../components/Snowdrift.tsx'
@@ -220,7 +220,7 @@ function inviteText(group: Group, draw: Draw | undefined, link: string): string 
     ].filter(Boolean) as string[]
     if (facts.length) lines.push('', ...facts)
     const secret = draw?.resultsVisibleFrom
-        ? `Nobody else can see who you've got, not even me, until ${formatDay(draw.resultsVisibleFrom)}.`
+        ? `Nobody else can see who you've got, not even me, until ${formatFrom(draw.resultsVisibleFrom)}.`
         : "Nobody else can see who you've got, not even me."
     lines.push(
         '',
@@ -548,7 +548,6 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
     const [leftOut, setLeftOut] = useState<Set<string>>(new Set())
     const chosen = new Set(active.filter(p => !leftOut.has(p.id)).map(p => p.id))
     const setChosen = (next: Set<string>) => setLeftOut(new Set(active.filter(p => !next.has(p.id)).map(p => p.id)))
-    const [visibleFrom, setVisibleFrom] = useState('')
     const [giftsEach, setGiftsEach] = useState(1)
     const [details, setDetails] = useState(() => newDetails(group))
     const {act, busy, error} = useAction(setGroup, signedOut)
@@ -556,7 +555,6 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
     function startCreating() {
         setName(nextDrawName(group))
         setLeftOut(new Set())
-        setVisibleFrom('')
         setGiftsEach(1)
         setDetails(newDetails(group))
         setCreating(true)
@@ -576,7 +574,6 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                             name,
                             participantIds: active.filter(p => chosen.has(p.id)).map(p => p.id),
                             giftsEach,
-                            resultsVisibleFrom: fromLocalInput(visibleFrom),
                             ...fromForm(details),
                         })
                         // (the snow on the form staying on the draw it's become)
@@ -595,7 +592,6 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                     <Participants people={active} chosen={chosen} onChange={setChosen} />
                     <GiftsEach value={giftsEach} onChange={setGiftsEach} people={chosen.size} />
                     <DetailsFields value={details} onChange={setDetails} giftsEach={giftsEach} />
-                    <VisibleFrom value={visibleFrom} onChange={setVisibleFrom} />
                     <ErrorNote message={error} />
                     <div className="row">
                         <button type="submit" className="button button-primary" disabled={busy || chosen.size < 2 || giftsEach >= chosen.size}>Create draw</button>
@@ -656,31 +652,52 @@ function GiftsEach({value, onChange, people, disabled = false}: {value: number, 
     )
 }
 
-// A draw's details as its form holds them, as typed.
-type DetailsForm = {amount: string, currency: Currency, giftDay: string, message: string}
+// A draw's details as its form holds them, as typed, with when its results
+// are shown: never, from the day after presents are swapped, or (for a draw
+// from before that was the choice) whenever was set.
+type Reveal = 'secret' | 'after' | 'kept'
+type DetailsForm = {amount: string, currency: Currency, giftDay: string, message: string, reveal: Reveal, kept: string | null}
+type DrawSettings = DrawDetails & {resultsVisibleFrom: string | null}
 
-const toForm = (details: DrawDetails, currency: Currency = guessCurrency()): DetailsForm => ({
-    amount: details.budget ? String(details.budget.amount) : '',
-    currency: details.budget?.currency ?? currency,
-    giftDay: details.giftDay ?? '',
-    message: details.message ?? '',
-})
+// The start of the day after a gift day, here (midnight, the organiser's
+// time): when everyone's pairings are shown, if they're to be once
+// presents are swapped
+function dayAfter(giftDay: string): string {
+    const [year, month, date] = giftDay.split('-').map(Number)
+    return new Date(year, month - 1, date + 1).toISOString()
+}
+
+function toForm(draw: DrawSettings, currency: Currency = guessCurrency()): DetailsForm {
+    const from = draw.resultsVisibleFrom
+    return {
+        amount: draw.budget ? String(draw.budget.amount) : '',
+        currency: draw.budget?.currency ?? currency,
+        giftDay: draw.giftDay ?? '',
+        message: draw.message ?? '',
+        reveal: from === null ? 'secret' : draw.giftDay && from === dayAfter(draw.giftDay) ? 'after' : 'kept',
+        kept: from,
+    }
+}
 
 // (an amount that isn't a whole number above nothing is no budget: the
-// field won't let the form be sent with one)
-function fromForm(form: DetailsForm): DrawDetails {
+// field won't let the form be sent with one. Shown the day after, the
+// results follow the gift day, whenever it changes.)
+function fromForm(form: DetailsForm): DrawSettings {
     const amount = Number(form.amount)
     return {
         budget: form.amount.trim() && Number.isInteger(amount) && amount > 0 ? {amount, currency: form.currency} : null,
         giftDay: form.giftDay || null,
         message: form.message.trim() || null,
+        resultsVisibleFrom: form.reveal === 'after' && form.giftDay ? dayAfter(form.giftDay)
+            : form.reveal === 'kept' ? form.kept
+            : null,
     }
 }
 
 // A new draw's: the budget the last one had, if it had one (it's usually
-// the same each year), and nothing else.
+// the same each year), its results kept secret, and nothing else.
 const newDetails = (group: Group): DetailsForm =>
-    toForm({budget: group.draws.at(0)?.budget ?? null, giftDay: null, message: null})
+    toForm({budget: group.draws.at(0)?.budget ?? null, giftDay: null, message: null, resultsVisibleFrom: null})
 
 // (as the symbol it's written with here: "£", "€", "US$")
 function currencySymbol(currency: Currency): string {
@@ -692,9 +709,14 @@ const christmasEve = `${new Date().getFullYear()}-12-24`
 const christmasDay = `${new Date().getFullYear()}-12-25`
 
 // What everyone in a draw is told about it, on the page they're sent: the
-// budget, the day presents are swapped, and a message.
+// budget, the day presents are swapped, and a message; and whether, once
+// they have been, everyone's shown who had whom.
 function DetailsFields({value, onChange, giftsEach, disabled = false}: {value: DetailsForm, onChange: (value: DetailsForm) => void, giftsEach: number, disabled?: boolean}) {
-    const set = (changes: Partial<DetailsForm>) => onChange({...value, ...changes})
+    // (no day, nothing to show the results after)
+    const set = (changes: Partial<DetailsForm>) => {
+        const next = {...value, ...changes}
+        onChange(!next.giftDay && next.reveal === 'after' ? {...next, reveal: 'secret'} : next)
+    }
     return (
         <>
             <fieldset className="field">
@@ -721,6 +743,23 @@ function DetailsFields({value, onChange, giftsEach, disabled = false}: {value: D
                 </span>
             </label>
             <label className="field">
+                <span className="label">Who had whom</span>
+                <select value={value.reveal} disabled={disabled} onChange={e => set({reveal: e.target.value as Reveal})}>
+                    <option value="secret">Keep it secret</option>
+                    <option value="after" disabled={!value.giftDay}>Show everyone, once presents are swapped</option>
+                    {value.kept && value.reveal === 'kept' && <option value="kept">Show everyone from {formatFrom(value.kept)}</option>}
+                </select>
+                <span className="hint">
+                    {value.reveal === 'after' && value.giftDay
+                        ? `Everyone will see the full draw results here from ${formatFrom(dayAfter(value.giftDay))}, the day after.`
+                        : value.reveal === 'kept'
+                            ? 'Everyone will see the full draw results here from then.'
+                            : value.giftDay
+                                ? 'Nobody will ever see the full draw results, you included.'
+                                : 'Nobody will ever see the full draw results, you included. To show everyone once presents are swapped, say which day that is.'}
+                </span>
+            </label>
+            <label className="field">
                 <span className="label">Message for everyone</span>
                 <span className="hint">Where and when you're meeting, a theme, anything else. Everyone sees it, before and after they open their name.</span>
                 <textarea value={value.message} disabled={disabled} onChange={e => set({message: e.target.value})} rows={3}
@@ -743,27 +782,8 @@ function DrawDetailsForm({draw, client, act, busy}: {draw: Draw, client: AdminAp
         }}>
             <DetailsFields value={form} onChange={setForm} giftsEach={draw.giftsEach} disabled={busy} />
             {changed && <button type="submit" className="button" disabled={busy}>Save details</button>}
+            {!changed && draw.results && <p className="hint">Everyone can see the full draw results now.</p>}
         </form>
-    )
-}
-
-// (9pm on Christmas Day and Boxing Day this year, as the page loaded: once
-// the presents are open)
-const christmas = `${new Date().getFullYear()}-12-25T21:00`
-const boxingDay = `${new Date().getFullYear()}-12-26T21:00`
-
-function VisibleFrom({value, onChange}: {value: string, onChange: (value: string) => void}) {
-    return (
-        <label className="field">
-            <span className="label">Show everyone the full draw results from</span>
-            <span className="inline-form">
-                <input type="datetime-local" value={value} onChange={e => onChange(e.target.value)} />
-                <button type="button" className="button button-small" onClick={() => onChange(christmas)}>Christmas Day</button>
-                <button type="button" className="button button-small" onClick={() => onChange(boxingDay)}>Boxing Day</button>
-                {value && <button type="button" className="button button-small" onClick={() => onChange('')}>Clear</button>}
-            </span>
-            <span className="hint">Leave it empty to keep it secret for good.</span>
-        </label>
     )
 }
 
@@ -772,7 +792,6 @@ type Removal = {drawId: string, name: string, warning: string | null}
 function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, onRemoved}: SectionProps & {draw: Draw, colour: string, removal: Removal | null, onRemoved: (removal: Removal) => void}) {
     const {act, busy, error} = useAction(setGroup, signedOut)
     const [chosen, setChosen] = useState(() => new Set(draw.participantIds))
-    const [visibleFrom, setVisibleFrom] = useState(() => toLocalInput(draw.resultsVisibleFrom))
     const [giftsEach, setGiftsEach] = useState(draw.giftsEach)
     const personOf = (id: string) => group.people.find(p => p.id === id)
     const nameOf = (id: string) => personOf(id)?.name ?? 'Someone'
@@ -783,7 +802,6 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
     const participantsChanged = pending && (chosen.size !== draw.participantIds.length || draw.participantIds.some(id => !chosen.has(id)))
     const giftsChanged = pending && giftsEach !== draw.giftsEach
     const changed = participantsChanged || giftsChanged
-    const visibleChanged = fromLocalInput(visibleFrom) !== draw.resultsVisibleFrom
 
     // Someone dropping out, once names have been drawn: whoever was buying
     // for them gets someone else, and so may anyone who hasn't opened
@@ -891,19 +909,7 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
                 </>
             )}
 
-            <DrawDetailsForm key={JSON.stringify([draw.budget, draw.giftDay, draw.message])} draw={draw} client={client} act={act} busy={busy} />
-            <VisibleFrom value={visibleFrom} onChange={setVisibleFrom} />
-            {visibleChanged && (
-                <button type="button" className="button" disabled={busy}
-                    onClick={() => act(() => client.updateDraw(draw.id, {resultsVisibleFrom: fromLocalInput(visibleFrom)}))}>
-                    Save results date
-                </button>
-            )}
-            {draw.resultsVisibleFrom && !visibleChanged && (
-                <p className="hint">
-                    {draw.results ? 'Everyone can see the full draw results now.' : `Everyone will see the full draw results from ${formatWhen(draw.resultsVisibleFrom)}.`}
-                </p>
-            )}
+            <DrawDetailsForm key={JSON.stringify([draw.budget, draw.giftDay, draw.message, draw.resultsVisibleFrom])} draw={draw} client={client} act={act} busy={busy} />
             <ErrorNote message={error} />
         </article>
     )
