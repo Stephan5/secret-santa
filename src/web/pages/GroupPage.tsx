@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
+import {Lights} from '../components/Lights.tsx'
 import type {Draw, Group, Person} from '../../shared/api.ts'
 import {adminSession, api, ApiFailure} from '../api.ts'
 import {ErrorNote, Loading, Page} from '../components/Page.tsx'
@@ -42,7 +43,7 @@ export function GroupPage({groupId}: {groupId: string}) {
     return (
         <Page title={group.name}>
             <header className="group-head">
-                <h1>{group.name}</h1>
+                <h1>{group.name}<Lights /></h1>
             </header>
 
             {!current && <p className="card"><Snowdrift ledge="not-drawn" />Names haven't been drawn yet. Check back once {organiser ?? 'the group organiser'} has drawn them.</p>}

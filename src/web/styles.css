@@ -209,6 +209,48 @@ h1 {
         0 0 0.9em rgb(10 12 30 / 0.6);
 }
 
+/* Every page's title, its letters wound round with Christmas lights
+   (Lights.tsx): a dark wire along their outlines, and on it small oblong
+   bulbs, one every 0.25em, the five tinsel colours in turn, peeking out
+   from behind them */
+h1 {
+    position: relative;
+}
+
+.lights {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+    text-shadow: none;
+}
+
+.lights text {
+    fill: none;
+}
+
+.lights-wire {
+    stroke: #2c4a3a;
+    stroke-width: 0.03em;
+}
+
+.lights-bulbs {
+    stroke-width: 0.1em;
+    stroke-linecap: round;
+    stroke-dasharray: 0.04em 1.21em;
+}
+
+.lights-bulbs-1 { stroke: var(--tinsel-red); }
+.lights-bulbs-2 { stroke: var(--tinsel-green); stroke-dashoffset: -0.25em; }
+.lights-bulbs-3 { stroke: var(--tinsel-gold); stroke-dashoffset: -0.5em; }
+.lights-bulbs-4 { stroke: var(--tinsel-ice); stroke-dashoffset: -0.75em; }
+.lights-bulbs-5 { stroke: var(--tinsel-violet); stroke-dashoffset: -1em; }
+
+.lights-letters text {
+    fill: #fff;
+}
+
 /* Selected text: frosted over, as it is, without its shadow */
 ::selection {
     color: #fff;

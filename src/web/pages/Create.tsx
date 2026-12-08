@@ -1,4 +1,5 @@
 import {useState, type FormEvent} from 'react'
+import {Lights} from '../components/Lights.tsx'
 import {limits} from '../../shared/limits.ts'
 import {adminSession, api, ApiFailure} from '../api.ts'
 import {ErrorNote, Page} from '../components/Page.tsx'
@@ -51,7 +52,7 @@ export function Create() {
 
     return (
         <Page title="Start a Secret Santa">
-            <h1>Start a Secret Santa</h1>
+            <h1>Start a Secret Santa<Lights /></h1>
             <form className="stack" onSubmit={submit}>
                 <label className="field">
                     <span className="label">What's it called?</span>
