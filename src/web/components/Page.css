@@ -294,9 +294,9 @@ main.column {
 .card.reveal-panel {
     container-type: inline-size;
     /* (the one panel that's an occasion: edged in a string of cranberry light) */
-    border-color: var(--tinsel-red);
+    border: 2px solid var(--tinsel-red);
     box-shadow:
-        0 0 1.5rem color-mix(in srgb, var(--tinsel-red) 25%, transparent),
+        0 0 0.75rem color-mix(in srgb, var(--tinsel-red) 20%, transparent),
         0 1rem 2rem var(--shadow);
 }
 
