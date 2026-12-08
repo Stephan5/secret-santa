@@ -26,11 +26,11 @@ The site never calls a person "a Secret Santa", which could mean either end of a
 ## Tech stack
 
 - **React 19 + TypeScript**, built with **Vite 8**: a single-page app, plain CSS, always dark (a snowy Christmas night), in Baloo 2, Space Mono and Caveat (OFL, in `src/web/fonts/`)
-- **AWS Lambda** (Node 22) for the API, **DynamoDB** to keep things, behind **CloudFront** with the site on **S3**. For now, until the AWS account's verified, the site and API run on **Fly.io** instead, still on DynamoDB: see [Running on Fly.io (temporary)](#running-on-flyio-temporary)
-- **Terraform** for all of it
+- **Node 22** for the API and the site's server, one process, on **Fly.io**
+- **SQLite** (Node's own `node:sqlite`) to keep things, on a Fly volume, copied to **Cloudflare R2** by **Litestream**
 - **Node's test runner** for the unit tests, **Playwright** end to end, **Oxlint**
 
-TypeScript runs straight in Node (which strips the types), so the API, scripts and tests need no build step; only the Lambda and the Fly server are bundled, by esbuild.
+TypeScript runs straight in Node (which strips the types), so the API, scripts and tests need no build step; only the server is bundled, by esbuild.
 
 ## Project structure
 
@@ -38,21 +38,20 @@ TypeScript runs straight in Node (which strips the types), so the API, scripts a
 - `src/api/`
   - `draw.ts`: drawing names (below)
   - `app.ts`: the API's routes and what each does, given a store, a clock and randomness, so the tests run it whole
-  - `store/`: where things are kept. `store.ts` is the interface, `dynamo.ts` DynamoDB's implementation (its comment has the table's layout), `memory.ts` an in-memory one for development and tests
+  - `store/`: where things are kept. `store.ts` is the interface, `sqlite.ts` SQLite's implementation (its comment has the tables), `memory.ts` an in-memory one for development and tests, and `dynamo-export.ts` reads the old DynamoDB table's export, for `import.ts`
   - `secrets.ts`: ids, tokens and scrypt password hashing; `validate.ts`, `views.ts`, `http.ts`: checking requests, shaping responses
-  - `lambda.ts`: the Lambda's entry point; `local-server.ts`: CloudFront's stand-in, locally and on Fly; `server.ts`: the Fly server's entry point
+  - `local-server.ts`: the web server, with its security headers (`security-headers.json`); `server.ts`: the entry point on Fly; `import.ts`: the one-off import from DynamoDB
 - `src/web/`: the site. `pages/` has one component per page (Home, Create, GroupPage, Admin), `api.ts` the API client, `device.ts` this browser's token, `router.ts` the routing
-- `scripts/`: `dev.ts` (local development), `serve.ts` (the built site and API together, for the end-to-end tests), `build-api.ts` (bundles the Lambda and the Fly server), `record-gif.ts` (the README's GIF of the front page; its options are at the top)
+- `scripts/`: `dev.ts` (local development), `serve.ts` (the built site and API together, for the end-to-end tests), `build-api.ts` (bundles the server), `start.sh` (the container's entry point: Litestream, then the server), `record-gif.ts` (the README's GIF of the front page; its options are at the top)
 - `e2e/`: Playwright tests
-- `infra/`: Terraform. `bootstrap/` is applied once by hand; the rest by CI on every push to master
-- `Dockerfile`, `fly.toml`, `infra/fly/`, `docs/fly.md`: running on Fly.io, for now
+- `Dockerfile`, `fly.toml`, `litestream.yml`, `docs/fly.md`: running on Fly.io
 
 ## Local development
 
 ```
 npm install
 npm run dev      # the site on http://localhost:5173, the API on :8787
-npm run build    # type-check, build the site (dist/) and bundle the Lambda (dist-api/) and Fly server (dist-server/)
+npm run build    # type-check, build the site (dist/) and bundle the server (dist-server/)
 npm run lint
 npm test         # unit tests
 npm run e2e      # end-to-end tests (first time: npx playwright install chromium)
@@ -61,12 +60,7 @@ npm run record-gif   # re-record docs/home.gif, the front page in the README, fr
 
 `npm run dev` keeps its data in memory, saved to `.dev-data.json` between restarts: delete it to start afresh.
 
-The store's tests run against the in-memory store, and against DynamoDB too when `DYNAMODB_ENDPOINT` is set, as CI does. To run them against [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) yourself:
-
-```
-docker run --rm -p 8000:8000 amazon/dynamodb-local:2.6.1
-DYNAMODB_ENDPOINT=http://localhost:8000 npm test
-```
+The store's tests run against both stores, SQLite in memory. The end-to-end tests run on SQLite in memory too, as production does on disk.
 
 ## Drawing names
 
@@ -83,86 +77,36 @@ Its tests (`draw.test.ts`) check, against a brute-force enumeration of hundreds 
 - **Opening a name** sends a random token the browser keeps in `localStorage`; the API keeps its hash on the pairing, set by one conditional write, so only one browser can ever win it. One name a browser is checked against the draw as read just before, not in that write, so two names opened at the same instant could both get through; and a private window or cleared site data is a new browser. It's to stop the casual peek, not the determined one.
 - **Rate limits**: an address can start ten Secret Santas an hour.
 - **The organiser can't see pairings**, but could see them all by setting the day presents are swapped to yesterday, with the results shown after, which shows them to everyone, so it would be noticed.
-- **AWS**: the bucket and the Lambda's function URL are private, reached only through CloudFront with Origin Access Control. The Lambda's role can only read and write its table and write its logs. Responses carry a strict content security policy (`infra/security-headers.json`), which the local server applies too, so the end-to-end tests would catch a page breaking it.
+- **Headers**: responses carry a strict content security policy (`src/api/security-headers.json`), HSTS and the rest, from the same server the end-to-end tests run against, so they'd catch a page breaking it.
+- **The data** is one SQLite file on the Fly volume and its copy in R2, which only the app's R2 token (in Fly's secrets) can read.
 
 ## Infrastructure
 
 ```
-            santa.blakeslee.uk (Route 53 → CloudFront, ACM certificate)
-                 │
-   ┌─────────────┴──────────────┐
-   │ /*                         │ /api/*
-   ▼                            ▼
- S3 bucket (dist/)        Lambda function URL (dist-api/) ──▶ DynamoDB
- SPA rewrite function     signed by CloudFront (OAC)
+ santa.blakeslee.uk (CNAME → secret-santa-sorted.fly.dev)
+        │
+        ▼
+ Fly.io, lhr: one machine, stopped when idle
+ Node server (src/api/server.ts): dist/ and /api/*  ──▶  SQLite on a Fly volume  ──Litestream──▶  Cloudflare R2
 ```
 
-- `infra/`: the site's bucket (`site.tf`), the distribution, its policies and the SPA rewrite function (`cdn.tf`, `spa-rewrite.js`), the Lambda, its role and the table (`api.tf`), and the certificate and DNS records (`dns.tf`). State is in S3, locked with S3's own lock files.
-- `infra/bootstrap/`: the role GitHub Actions deploys with, and the permissions boundary on any role that role makes. See below.
+All of it, setup, running it, and getting a copy of the data, is in **[docs/fly.md](docs/fly.md)**.
 
-Browsers send their request bodies' SHA-256 in `x-amz-content-sha256` (`src/web/api.ts`): CloudFront has to sign its requests to the function URL, body included, and can't hash the body itself.
+- **The image** (`Dockerfile`) is Node 22 with `dist/`, the bundled `dist-server/server.mjs` and Litestream. `fly.toml` has one small machine in London that stops when idle, with the database's volume.
+- **Backups**: Litestream sends every change to R2 within a second or so, and a new or empty volume is restored from there on start. Any moment's copy can be had back with `litestream restore`.
+- **Secrets**: the R2 token's `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`, with `LITESTREAM_BUCKET` and `LITESTREAM_ENDPOINT`, in Fly's secrets. In the repository's settings, `FLY_API_TOKEN` is a deploy token for the app.
+- **DNS**: one CNAME, and `fly certs add santa.blakeslee.uk` got a Let's Encrypt certificate.
 
-It costs next to nothing: Lambda and DynamoDB charge per request (Lambda's free tier is a million a month, and DynamoDB's on-demand charges for a family's worth come to fractions of a penny), and the rest is CloudFront's and Route 53's pennies.
+It costs next to nothing: Fly charges for the machine only while it runs, plus pennies for the volume, and R2's free tier is far more than it needs.
+
+It used to run on AWS (Lambda, DynamoDB, CloudFront and S3, by Terraform) and then on Fly against the same DynamoDB table; that's all in the history before December 2026.
 
 ### CI and deploys
 
 `.github/workflows/ci.yml`, on every pull request and push to master:
 
-1. **test**: lint, build (with its type-check), unit tests (against DynamoDB Local too), end-to-end tests
-2. **terraform**: `fmt` and `validate` both configs, and `test` the main one
-3. **deploy**, on pushes to master once both pass: assumes the deploy role by OIDC (no AWS secrets in the repo), `terraform apply`, uploads the site (hashed assets cached for a year, `index.html` never), invalidates CloudFront, and checks the API answers through it, a GET and a signed POST. It runs only with `HOSTING=aws`
-4. **deploy-fly**, with `HOSTING=fly` ([above](#running-on-flyio-temporary)): deploys the tested build to Fly.io, and checks it answers
-
-### The deploy role
-
-The role (`infra/bootstrap/main.tf`) trusts only this repository's pushes to master, by its owner and repository ids as well as names, so a re-created repository of the same name doesn't match. It can manage only what's named `secret-santa*`: the site bucket, the table, the Lambda, its log group, the state; DNS records for `santa.blakeslee.uk` (and its certificate's validation records) only; and CloudFront, apart from the distributions it's told to leave alone. Any role it creates or changes must carry the `secret-santa-boundary` permissions boundary, which allows no more than the API needs, so it can't use a Lambda to get more than it has.
-
-### First-time setup
-
-Once, with your own AWS credentials (an administrator's), from the repository's root:
-
-1. Make the bucket for Terraform's state:
-
-   ```
-   ./infra/bootstrap/create-state-bucket.sh secret-santa-tfstate-<account id>
-   ```
-
-2. Make the deploy role. Copy `infra/bootstrap/terraform.tfvars.example` to `terraform.tfvars` beside it and fill it in, then:
-
-   ```
-   cd infra/bootstrap
-   terraform init -backend-config="bucket=secret-santa-tfstate-<account id>"
-   terraform apply
-   ```
-
-3. In the repository's settings (Secrets and variables → Actions → Variables), set:
-   - `AWS_DEPLOY_ROLE_ARN`: the `deploy_role_arn` the apply printed
-   - `TF_STATE_BUCKET`: the bucket's name
-   - `HOSTING`: `aws` (or `fly`: see [docs/fly.md](docs/fly.md))
-
-4. Push to master, or re-run the latest CI run. The first deploy makes everything; the certificate's validation and the new distribution take a while.
-
-Until the variables are set, CI tests everything and skips the deploy.
-
-## Running on Fly.io (temporary)
-
-The AWS account can't make CloudFront distributions or run the Lambda until it's verified, so for now the site runs on Fly.io. The whole thing, setup and the way back, is in **[docs/fly.md](docs/fly.md)**.
-
-```
- santa.blakeslee.uk (Route 53 CNAME → secret-santa-sorted.fly.dev)
-        │
-        ▼
- Fly.io, lhr: one machine, stopped when idle
- Node server (src/api/server.ts): dist/ and /api/*  ──▶  DynamoDB, the same table
-```
-
-- **Architecture**: one Node server (`src/api/server.ts`) serves the site and the API, on the same DynamoDB table, so nothing moves either way. It's `local-server.ts`, the server the end-to-end tests run against, with the security headers and compression CloudFront would add. The image (`Dockerfile`) is Node 22 Alpine with `dist/` and the bundled `dist-server/server.mjs`, run as a non-root user. `fly.toml` has one small machine in London that stops when idle.
-- **Where it runs** is the repository variable `HOSTING`, `aws` or `fly`. With `fly`, CI's `deploy-fly` job deploys the tested build and smoke-tests it, and the AWS `deploy` job doesn't run, so nothing runs Terraform against the restricted account.
-- **AWS, by hand**: the IAM user `secret-santa-fly`, with the policy in `infra/fly/table-policy.json`, which only reads and writes items in the one table, and the CNAME in `infra/fly/dns.json`. Both are made with the AWS CLI, which touches only IAM and Route 53.
-- **Secrets**: the user's `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in Fly's secrets. In the repository's settings, `FLY_API_TOKEN` is a deploy token for the app.
-- **DNS**: the CNAME, and `fly certs add santa.blakeslee.uk` gets a Let's Encrypt certificate. Check `dig CAA blakeslee.uk` allows Let's Encrypt first.
-- **Switching back**: once the Lambda and CloudFront work, check `terraform plan -var hosting=aws`. Delete the CNAME, set `HOSTING` to `aws`, and re-run CI. Then destroy the Fly app and delete the IAM user. The details are in [docs/fly.md](docs/fly.md#switching-back-to-aws). (`infra/` can also run with `hosting=fly`, making none of CloudFront or the Lambda, but that runs Terraform against the account, so it isn't the way chosen.)
-- **If DynamoDB is blocked as well**, the fallback is a SQLite `Store` on a Fly volume, held to `src/api/store/store.test.ts`. It isn't built.
+1. **test**: lint, build (with its type-check), unit tests, end-to-end tests, and builds the Docker image and checks Litestream runs in it
+2. **deploy**, on pushes to master once that passes: deploys the tested build to Fly.io, and checks it answers, a GET and a POST
 
 ## Still to do
 

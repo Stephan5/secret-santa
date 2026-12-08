@@ -2,15 +2,14 @@ import {readFile, stat} from 'node:fs/promises'
 import {createServer, type IncomingMessage, type Server} from 'node:http'
 import {extname, join, normalize} from 'node:path'
 import {brotliCompressSync, constants as zlib, gzipSync} from 'node:zlib'
-import securityConfig from '../../infra/security-headers.json' with {type: 'json'}
+import securityConfig from './security-headers.json' with {type: 'json'}
 import type {App} from './app.ts'
 
-// What CloudFront does, in Node: /api/* to the API, everything else from
-// the built site (if given), with the single-page app's index.html for any
-// path that isn't a file, compressed, with the same security headers the
-// distribution adds (infra/security-headers.json), so the end-to-end tests
-// would catch a page breaking its content security policy. Locally it's
-// CloudFront's stand-in; on Fly.io (server.ts) it's the real thing.
+// The web server: /api/* to the API, everything else from the built site
+// (if given), with the single-page app's index.html for any path that isn't
+// a file, compressed, with the security headers in security-headers.json.
+// The end-to-end tests run against it too, so they'd catch a page breaking
+// its content security policy. On Fly.io (server.ts) it's the real thing.
 
 export type ServerOptions = {
     // A request header holding the client's address, set by a proxy in

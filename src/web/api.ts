@@ -29,24 +29,12 @@ export class ApiFailure extends Error {
     }
 }
 
-// CloudFront signs its requests to the API's Lambda, and the signature has
-// to cover the body, which CloudFront can't hash itself: the browser sends
-// the body's SHA-256 for it to use. (crypto.subtle only exists on https and
-// localhost; anywhere else is local development, which doesn't need it.)
-async function bodyHash(body: string): Promise<string | null> {
-    if (!crypto.subtle) return null
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))
-    return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
 async function request<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
     const headers: Record<string, string> = {accept: 'application/json'}
     let payload: string | undefined
     if (body !== undefined) {
         payload = JSON.stringify(body)
         headers['content-type'] = 'application/json'
-        const hash = await bodyHash(payload)
-        if (hash) headers['x-amz-content-sha256'] = hash
     }
     if (token) headers[adminTokenHeader] = token
     let response: Response

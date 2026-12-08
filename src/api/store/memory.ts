@@ -188,8 +188,8 @@ export class MemoryStore implements Store {
         this.changed()
     }
 
-    // (keeps counting however late, as DynamoDB does until TTL gets round to
-    // deleting the item: what bounds a count is the time window in its key)
+    // (keeps counting however late, as SQLite does until purgeExpired gets
+    // round to deleting it: what bounds a count is the time window in its key)
     async increment(key: string, expiresAt: Date) {
         const counter = this.state.counters[key]
         const count = (counter?.count ?? 0) + 1

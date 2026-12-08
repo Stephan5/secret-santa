@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
-import {after, before, describe, it} from 'node:test'
-import {CreateTableCommand, DeleteTableCommand, DynamoDBClient, PutItemCommand} from '@aws-sdk/client-dynamodb'
+import {mkdtempSync, rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {before, describe, it} from 'node:test'
 import {defaultRules} from '../../shared/api.ts'
-import {DynamoStore} from './dynamo.ts'
+import {groupsFromScan, type AttributeValue} from './dynamo-export.ts'
 import {MemoryStore} from './memory.ts'
-import {ConflictError, type GroupRecord, type PersonRecord, type Store} from './store.ts'
+import {SqliteStore} from './sqlite.ts'
+import {ConflictError, type GroupAggregate, type GroupRecord, type PersonRecord, type Store} from './store.ts'
 
 // The same tests for both stores, so the in-memory one the API's tests and
-// local development use behaves as DynamoDB does. DynamoDB's run only with
-// DYNAMODB_ENDPOINT set, pointing at DynamoDB Local (CI starts one; see the
-// README to run one yourself).
+// local development use behaves as SQLite, the real one, does.
 
 const group = (id = randomUUID()): GroupRecord => ({
     id,
@@ -347,45 +348,109 @@ function contract(label: string, makeStore: () => Store) {
 
 contract('MemoryStore', () => new MemoryStore())
 
-const endpoint = process.env.DYNAMODB_ENDPOINT
-describe('DynamoStore', {skip: endpoint ? false : 'DYNAMODB_ENDPOINT not set'}, () => {
-    const table = `secret-santa-test-${randomUUID()}`
-    const client = new DynamoDBClient({
-        endpoint,
-        region: 'eu-west-2',
-        credentials: {accessKeyId: 'local', secretAccessKey: 'local'},
-    })
-    before(async () => {
-        await client.send(new CreateTableCommand({
-            TableName: table,
-            BillingMode: 'PAY_PER_REQUEST',
-            AttributeDefinitions: [{AttributeName: 'pk', AttributeType: 'S'}, {AttributeName: 'sk', AttributeType: 'S'}],
-            KeySchema: [{AttributeName: 'pk', KeyType: 'HASH'}, {AttributeName: 'sk', KeyType: 'RANGE'}],
-        }))
-    })
-    after(async () => {
-        await client.send(new DeleteTableCommand({TableName: table}))
-        client.destroy()
-    })
-    contract('against DynamoDB Local', () => new DynamoStore(table, client))
+contract('SqliteStore', () => new SqliteStore(':memory:'))
 
-    it('reads draws and pairings saved before each could buy for more than one', async () => {
-        const store = new DynamoStore(table, client)
+describe('SqliteStore, besides', () => {
+    it('keeps everything in its file, across opening it again', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'secret-santa-'))
+        try {
+            const path = join(dir, 'test.db')
+            const first = new SqliteStore(path)
+            const g = group()
+            await first.createGroup(g, [person('a'), person('b')])
+            await first.createDraw(g.id, pending('d1', ['a', 'b']))
+            await first.saveDraw(g.id, 'd1', 'pending', '2026-11-03T00:00:00.000Z', [
+                {giverId: 'a', receiverIds: ['b']}, {giverId: 'b', receiverIds: ['a']},
+            ])
+            await first.reveal(g.id, 'd1', 'a', 'device-1', '2026-11-04T00:00:00.000Z')
+            const before = await first.getGroup(g.id)
+            first.close()
+
+            const second = new SqliteStore(path)
+            assert.deepEqual(await second.getGroup(g.id), before)
+            second.close()
+        } finally {
+            rmSync(dir, {recursive: true, force: true})
+        }
+    })
+
+    it('imports a whole group, revealed pairings and all, once', async () => {
+        const store = new SqliteStore(':memory:')
         const g = group()
-        await store.createGroup(g, [person('a'), person('b')])
-        const pk = {S: `G#${g.id}`}
-        await client.send(new PutItemCommand({TableName: table, Item: {
-            pk, sk: {S: 'DRAW#d1'}, id: {S: 'd1'}, name: {S: '2025'}, status: {S: 'drawn'},
-            participantIds: {L: [{S: 'a'}, {S: 'b'}]}, createdAt: {S: '2025-11-02T00:00:00.000Z'}, drawnAt: {S: '2025-11-03T00:00:00.000Z'},
-        }}))
-        await client.send(new PutItemCommand({TableName: table, Item: {
-            pk, sk: {S: 'PAIR#d1#a'}, drawId: {S: 'd1'}, giverId: {S: 'a'}, receiverId: {S: 'b'},
-        }}))
-        const loaded = (await store.getGroup(g.id))!
-        assert.equal(loaded.draws[0].giftsEach, 1)
-        assert.deepEqual([loaded.draws[0].budget, loaded.draws[0].giftDay, loaded.draws[0].message], [null, null, null])
-        assert.deepEqual(loaded.pairings[0].receiverIds, ['b'])
-        const revealed = await store.reveal(g.id, 'd1', 'a', 'device-1', '2026-11-05T00:00:00.000Z')
-        assert.deepEqual(revealed.outcome === 'revealed' && revealed.pairing.receiverIds, ['b'])
+        const aggregate: GroupAggregate = {
+            group: {...g, organiserId: 'a', failedLogins: 2, lockedUntil: '2026-11-05T00:00:00.000Z'},
+            people: [person('a', 'Mum'), {...person('b', 'Dad'), active: false}],
+            draws: [{...pending('d1', ['a', 'b']), status: 'drawn' as const, drawnAt: '2026-11-03T00:00:00.000Z',
+                budget: {amount: 20, currency: 'GBP'}, giftDay: '2026-12-25', message: 'Hi'}],
+            pairings: [
+                {drawId: 'd1', giverId: 'a', receiverIds: ['b'], revealedAt: '2026-11-04T00:00:00.000Z', deviceHash: 'h', changedAt: null},
+                {drawId: 'd1', giverId: 'b', receiverIds: ['a'], revealedAt: null, deviceHash: null, changedAt: null},
+            ],
+        }
+        await store.importGroup(aggregate)
+        assert.deepEqual(await store.getGroup(g.id), aggregate)
+        await assert.rejects(store.importGroup(aggregate), ConflictError)
+        assert.deepEqual(store.counts(), {groups: 1, people: 2, draws: 1, pairings: 2})
+    })
+
+    it('forgets expired sessions and counters', async () => {
+        const store = new SqliteStore(':memory:')
+        const now = new Date('2026-12-01T12:00:00.000Z')
+        await store.putSession({tokenHash: 'old', groupId: 'g', expiresAt: '2026-12-01T11:00:00.000Z'})
+        await store.putSession({tokenHash: 'new', groupId: 'g', expiresAt: '2026-12-01T13:00:00.000Z'})
+        await store.increment('old', new Date('2026-12-01T11:00:00.000Z'))
+        await store.increment('new', new Date('2026-12-01T13:00:00.000Z'))
+        store.purgeExpired(now)
+        assert.equal(await store.getSession('old'), null)
+        assert.ok(await store.getSession('new'))
+        assert.equal(await store.increment('old', new Date('2026-12-01T13:00:00.000Z')), 1)
+        assert.equal(await store.increment('new', new Date('2026-12-01T13:00:00.000Z')), 2)
+    })
+})
+
+describe("the old DynamoDB table's export", () => {
+    const S = (value: string) => ({S: value})
+    const scan: {Items: Record<string, AttributeValue>[]} = {Items: [
+        {pk: S('G#g1'), sk: S('GROUP'), name: S('Blakeslees'), adminPasswordHash: S('hash'), createdAt: S('2025-11-01T00:00:00.000Z'),
+            rules: {M: {exclusions: {L: [{L: [S('a'), S('b')]}]}, avoidRecentDraws: {N: '1'}, noSwaps: {BOOL: false}, singleLoop: {BOOL: true}}}},
+        {pk: S('G#g1'), sk: S('PERSON#b'), id: S('b'), name: S('Dad'), active: {BOOL: false}, createdAt: S('2025-11-01T00:00:01.000Z')},
+        {pk: S('G#g1'), sk: S('PERSON#a'), id: S('a'), name: S('Mum'), active: {BOOL: true}, createdAt: S('2025-11-01T00:00:00.000Z')},
+        // From before each could buy for more than one, or had a budget
+        {pk: S('G#g1'), sk: S('DRAW#d1'), id: S('d1'), name: S('2025'), status: S('drawn'), participantIds: {L: [S('a'), S('b')]},
+            createdAt: S('2025-11-02T00:00:00.000Z'), drawnAt: S('2025-11-03T00:00:00.000Z')},
+        {pk: S('G#g1'), sk: S('PAIR#d1#a'), drawId: S('d1'), giverId: S('a'), receiverId: S('b'),
+            revealedAt: S('2025-11-04T00:00:00.000Z'), deviceHash: S('h')},
+        {pk: S('G#g1'), sk: S('DRAW#d2'), id: S('d2'), name: S('2026'), status: S('pending'), participantIds: {L: [S('a'), S('b')]},
+            giftsEach: {N: '2'}, createdAt: S('2026-11-02T00:00:00.000Z'), resultsVisibleFrom: S('2026-12-25T10:00:00.000Z'),
+            budget: {M: {amount: {N: '20'}, currency: S('GBP')}}, giftDay: S('2026-12-25'), message: S('Hi')},
+        {pk: S('S#tokenhash'), sk: S('SESSION'), groupId: S('g1'), expiresAt: S('2026-12-01T00:00:00.000Z'), ttl: {N: '1'}},
+        {pk: S('C#groups:1.2.3.4'), sk: S('COUNTER'), count: {N: '3'}, ttl: {N: '1'}},
+    ]}
+
+    it('reads groups, filling in what older items left out, and leaves sessions and counters', () => {
+        assert.deepEqual(groupsFromScan(scan), [{
+            group: {id: 'g1', name: 'Blakeslees', adminPasswordHash: 'hash', organiserId: null, createdAt: '2025-11-01T00:00:00.000Z',
+                rules: {exclusions: [['a', 'b']], avoidRecentDraws: 1, noSwaps: false, singleLoop: true}, failedLogins: 0, lockedUntil: null},
+            people: [
+                {id: 'a', name: 'Mum', active: true, createdAt: '2025-11-01T00:00:00.000Z'},
+                {id: 'b', name: 'Dad', active: false, createdAt: '2025-11-01T00:00:01.000Z'},
+            ],
+            draws: [
+                {id: 'd1', name: '2025', status: 'drawn', participantIds: ['a', 'b'], giftsEach: 1, resultsVisibleFrom: null,
+                    createdAt: '2025-11-02T00:00:00.000Z', drawnAt: '2025-11-03T00:00:00.000Z', budget: null, giftDay: null, message: null},
+                {id: 'd2', name: '2026', status: 'pending', participantIds: ['a', 'b'], giftsEach: 2, resultsVisibleFrom: '2026-12-25T10:00:00.000Z',
+                    createdAt: '2026-11-02T00:00:00.000Z', drawnAt: null, budget: {amount: 20, currency: 'GBP'}, giftDay: '2026-12-25', message: 'Hi'},
+            ],
+            pairings: [
+                {drawId: 'd1', giverId: 'a', receiverIds: ['b'], revealedAt: '2025-11-04T00:00:00.000Z', deviceHash: 'h', changedAt: null},
+            ],
+        }])
+    })
+
+    it('goes into SQLite as it came out', async () => {
+        const store = new SqliteStore(':memory:')
+        const [aggregate] = groupsFromScan(scan)
+        await store.importGroup(aggregate)
+        assert.deepEqual(await store.getGroup('g1'), aggregate)
     })
 })
