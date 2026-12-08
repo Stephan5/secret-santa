@@ -5,9 +5,10 @@
 // behind to the next; or, round a wide letter, twice: down across to its
 // bottom, up behind to its top, and across again to its right side. Where
 // it turns at an edge it runs along it, just outside, as wire wrapped round
-// something does. Bulbs hang off it all along, evenly spaced, sideways to
-// the wire, one side and then the other: in front, with a little loop where
-// each is clipped on, or behind, peeking out round the edges (in degrees: 90
+// something does. Small bulbs hang off it all along, close together,
+// sticking out from the letter at all sorts of angles: in front, with a
+// little loop where each is clipped on, or behind, peeking out round the
+// edges; never over the face of a letter, so it can be read (in degrees: 90
 // points down). Never
 // quite the same twice along a line, but the same each time it's drawn.
 // Sizes are in pixels, from the title's font size.
@@ -85,7 +86,15 @@ export function wind(glyphs: Glyph[], size: number): Strand {
     const bulbs: Bulb[] = []
     // (a bulb every so far along the wire, to one side of it and then the
     // other, on the front or round the back)
-    const spacing = 0.42 * size
+    const spacing = 0.15 * size
+    // (bulbs keep off the face of the letters, the wire's middle there bare,
+    // so it can still be read: they hang off the edges, out and away)
+    const inset = 0.06 * size
+    const over = (p: Point) => glyphs.some(g => p.x > g.left + inset && p.x < g.right - inset && p.y > g.top + inset && p.y < g.bottom - inset)
+    const away = (p: Point) => {
+        const g = glyphs.reduce((a, b) => Math.abs((b.left + b.right) / 2 - p.x) < Math.abs((a.left + a.right) / 2 - p.x) ? b : a)
+        return {x: p.x - (g.left + g.right) / 2, y: (p.y - (g.top + g.bottom) / 2) * 2}
+    }
     let travelled = spacing / 2
     let next = spacing / 2
     for (let k = 1; k < turns.length; k++) {
@@ -103,12 +112,14 @@ export function wind(glyphs: Glyph[], size: number): Strand {
             last = at
             if (travelled < next) continue
             next += spacing * (0.85 + 0.3 * jitter(bulbs.length * 3))
-            const side = bulbs.length % 2 ? 1 : -1
-            const angle = degrees(way) + side * (65 + 40 * jitter(bulbs.length * 5))
+            if (over(at)) continue
+            const out = away(at)
+            const side = way.y * out.x - way.x * out.y > 0 ? 1 : -1
+            const angle = degrees(way) + side * (45 + 90 * jitter(bulbs.length * 5))
             bulbs.push({x: at.x, y: at.y, angle, behind})
             if (behind) continue
             // (clipped on with a little loop on the other side)
-            const r = 0.05 * size
+            const r = 0.035 * size
             const rad = (angle + 180) * Math.PI / 180
             const cx = at.x + Math.cos(rad) * r
             const cy = at.y + Math.sin(rad) * r

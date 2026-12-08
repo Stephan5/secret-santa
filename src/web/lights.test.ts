@@ -47,14 +47,21 @@ describe('lights wound round the letters of a title', () => {
         assert.ok(lowerDown[0].x < 60 && lowerDown[1].x > 90 && lowerDown[1].y > lowerDown[0].y)
     })
 
-    it('has bulbs all along it, in front clipped on with a loop, and behind', () => {
+    it('has small bulbs close together along it, in front clipped on with a loop, and behind', () => {
         const {loops, bulbs} = wind(glyphs, size)
         const inFront = bulbs.filter(b => !b.behind)
         assert.ok(inFront.length > 0 && inFront.length < bulbs.length)
         assert.equal(loops.length, inFront.length)
+        assert.ok(bulbs.length >= 8, `${bulbs.length} bulbs`)
         for (let i = 1; i < bulbs.length; i++) {
-            const gap = Math.hypot(bulbs[i].x - bulbs[i - 1].x, bulbs[i].y - bulbs[i - 1].y)
-            assert.ok(gap > 0.2 * size && gap < 0.6 * size, `gap ${gap}`)
+            assert.ok(Math.hypot(bulbs[i].x - bulbs[i - 1].x, bulbs[i].y - bulbs[i - 1].y) > 0.05 * size)
+        }
+    })
+
+    it('keeps the bulbs off the faces of the letters, so they can be read', () => {
+        const inset = 0.06 * size
+        for (const {x, y} of wind(glyphs, size).bulbs) {
+            assert.ok(!glyphs.some(g => x > g.left + inset && x < g.right - inset && y > g.top + inset && y < g.bottom - inset), `${x} ${y}`)
         }
     })
 

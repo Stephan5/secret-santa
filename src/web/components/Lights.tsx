@@ -14,7 +14,7 @@ type Word = {text: string, x: number, y: number}
 type Layout = {words: Word[], lines: Glyph[][], size: number, width: number, height: number}
 
 const colours = ['var(--tinsel-red)', 'var(--tinsel-green)', 'var(--tinsel-gold)', 'var(--tinsel-ice)', 'var(--tinsel-violet)']
-// (a bulb, from its cap down: a teardrop, widest near the top, 125 to the em)
+// (a bulb, from its cap down: a teardrop, widest near the top, 170 to the em)
 const teardrop = 'M0 5C-9 6-10 18 0 31 10 18 9 6 0 5Z'
 
 export function Lights() {
@@ -41,7 +41,7 @@ export function Lights() {
     const letters = words.map(({text, x, y}, i) => <text key={i} x={x} y={y}>{text}</text>)
     const bulbs = strands.flatMap(s => s.bulbs)
     const bulb = ({x, y, angle}: Bulb, i: number) => (
-        <g key={i} transform={`translate(${x} ${y}) rotate(${angle - 90}) scale(${size / 125})`} style={{fill: colours[i % colours.length]}}>
+        <g key={i} transform={`translate(${x} ${y}) rotate(${angle - 90}) scale(${size / 170})`} style={{fill: colours[i % colours.length]}}>
             <path className="lights-wash" d={teardrop} transform="translate(3 2)" />
             <path className="lights-bulb" d={teardrop} />
             <rect className="lights-cap" x="-3.5" y="-1" width="7" height="7" rx="1.5" />
