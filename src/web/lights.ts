@@ -1,22 +1,20 @@
 // A string of Christmas lights wound round the letters of a line of a
-// title, as if by hand. It goes round each letter's ink from edge to edge,
-// across the front of it once, down from its left side to its right or up
-// from its bottom to its top, the one way and the other in turn, and on
-// behind to the next; or, round a wide letter, twice: down across to its
-// bottom, up behind to its top, and across again to its right side. Where
-// it turns at an edge it runs along it, just outside, as wire wrapped round
-// something does. Small bulbs hang off it all along, close together,
-// sticking out from the letter at all sorts of angles: in front, with a
-// little loop where each is clipped on, or behind, peeking out round the
-// edges; never over the face of a letter, so it can be read (in degrees: 90
-// points down). Never
-// quite the same twice along a line, but the same each time it's drawn.
+// title, as if by hand. It goes round each letter's ink from edge to edge:
+// pulled tight down across the front of one, from its top to its bottom
+// (slanting, never across the middle, where it would strike it through),
+// then up behind the next, and so on, the front of every other letter left
+// clear, so the title can still be read. Where it turns at an edge it runs
+// along it, just outside, as wire wrapped round something does. Small bulbs
+// hang off it all along, close together, sticking out from the letter at
+// all sorts of angles: in front, or behind, peeking out round the edges;
+// never over the face of a letter (in degrees: 90 points down). Never quite
+// the same twice along a line, but the same each time it's drawn.
 // Sizes are in pixels, from the title's font size.
 
 // A letter's ink: its left, right, top and bottom.
 export type Glyph = {left: number, right: number, top: number, bottom: number}
 export type Bulb = {x: number, y: number, angle: number, behind: boolean}
-export type Strand = {front: string[], back: string[], loops: string[], bulbs: Bulb[]}
+export type Strand = {front: string[], back: string[], bulbs: Bulb[]}
 type Point = {x: number, y: number}
 // (a point just outside an edge: where it is, which way is out, and which
 // way along the edge the wire's going)
@@ -55,10 +53,9 @@ export function wind(glyphs: Glyph[], size: number): Strand {
     glyphs.forEach((g, i) => {
         const width = g.right - g.left
         const height = g.bottom - g.top
-        const wide = width > 0.55 * size
-        const round = wide ? [3.7, 2.3, 0.45, 1.75] : i % 2 ? [2.75, 0.75] : [3.7, 1.75]
+        const round = i % 2 ? [2.8, 0.8] : [0.2, 2.2]
         round.forEach((r, j) => {
-            if (j % 2 === 0) fronts.add(turns.length)
+            if (i % 2 === 0 && j === 0) fronts.add(turns.length)
             const t = r + (jitter(i * 7 + j) - 0.5) * 0.24
             const side = Math.floor(t) % 4
             const f = t - Math.floor(t)
@@ -82,7 +79,6 @@ export function wind(glyphs: Glyph[], size: number): Strand {
 
     const front: string[] = []
     const back: string[] = []
-    const loops: string[] = []
     const bulbs: Bulb[] = []
     // (a bulb every so far along the wire, to one side of it and then the
     // other, on the front or round the back)
@@ -99,8 +95,8 @@ export function wind(glyphs: Glyph[], size: number): Strand {
     let next = spacing / 2
     for (let k = 1; k < turns.length; k++) {
         const [a, b] = [turns[k - 1], turns[k]]
-        // (kept short, so it hugs the edges it turns round rather than bowing out)
-        const reach = Math.min(0.35 * Math.hypot(b.x - a.x, b.y - a.y), 0.18 * size)
+        // (pulled tight: nearly straight across, only just turning round the edges)
+        const reach = Math.min(0.25 * Math.hypot(b.x - a.x, b.y - a.y), 0.1 * size)
         const curve = [a, {x: a.x + a.along.x * reach, y: a.y + a.along.y * reach}, {x: b.x - b.along.x * reach, y: b.y - b.along.y * reach}, b]
         const path = `M${a.x} ${a.y}C${curve[1].x} ${curve[1].y} ${curve[2].x} ${curve[2].y} ${b.x} ${b.y}`
         const behind = !fronts.has(k - 1)
@@ -112,19 +108,13 @@ export function wind(glyphs: Glyph[], size: number): Strand {
             last = at
             if (travelled < next) continue
             next += spacing * (0.85 + 0.3 * jitter(bulbs.length * 3))
-            if (over(at)) continue
+            const previous = bulbs.at(-1)
+            if (over(at) || (previous && Math.hypot(at.x - previous.x, at.y - previous.y) < 0.1 * size)) continue
             const out = away(at)
             const side = way.y * out.x - way.x * out.y > 0 ? 1 : -1
             const angle = degrees(way) + side * (45 + 90 * jitter(bulbs.length * 5))
             bulbs.push({x: at.x, y: at.y, angle, behind})
-            if (behind) continue
-            // (clipped on with a little loop on the other side)
-            const r = 0.035 * size
-            const rad = (angle + 180) * Math.PI / 180
-            const cx = at.x + Math.cos(rad) * r
-            const cy = at.y + Math.sin(rad) * r
-            loops.push(`M${at.x} ${at.y}C${cx + (cy - at.y) * 1.6} ${cy - (cx - at.x) * 1.6} ${cx - (cy - at.y) * 1.6} ${cy + (cx - at.x) * 1.6} ${at.x} ${at.y}`)
         }
     }
-    return {front, back, loops, bulbs}
+    return {front, back, bulbs}
 }

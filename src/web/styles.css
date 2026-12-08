@@ -229,14 +229,14 @@ h1 {
 
 .lights-wire path {
     fill: none;
-    stroke: #3f9a5c;
+    /* (the dark green of real fairy-light wire) */
+    stroke: #1f5130;
     stroke-width: 0.03em;
     stroke-linecap: round;
 }
 
 .lights-back path {
-    stroke: #2a6b40;
-    opacity: 0.7;
+    stroke: #173d24;
 }
 
 .lights-bulb {
@@ -250,7 +250,7 @@ h1 {
 }
 
 .lights-cap {
-    fill: #12301d;
+    fill: #1f5130;
 }
 
 .lights-shadow text {

@@ -61,7 +61,7 @@ export function Lights() {
                     <g filter={`url(#${glow})`}>{bulbs.map((b, i) => b.behind && bulb(b, i))}</g>
                     <g className="lights-shadow">{letters}</g>
                     <g className="lights-letters">{letters}</g>
-                    <g className="lights-wire">{strands.flatMap(s => [...s.front, ...s.loops]).map((d, i) => <path key={i} d={d} />)}</g>
+                    <g className="lights-wire">{strands.flatMap(s => s.front).map((d, i) => <path key={i} d={d} />)}</g>
                     <g filter={`url(#${glow})`}>{bulbs.map((b, i) => !b.behind && bulb(b, i))}</g>
                 </>
             )}
