@@ -32,7 +32,8 @@
     margin-top: var(--half);
     perspective: 32rem;
     rotate: var(--tilt, -1.5deg);
-    filter: drop-shadow(0 0.8rem 1.2rem rgb(0 0 0 / 0.55));
+    /* (lying on the panel: close and dark under it, wider and softer round it) */
+    filter: drop-shadow(0 0.125rem 0.25rem rgb(0 0 0 / 0.7)) drop-shadow(0 1.5rem 1.75rem rgb(0 0 0 / 0.95));
 }
 
 /* the back of the paper: off-white, with the faint grid printed for

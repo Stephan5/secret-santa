@@ -103,6 +103,31 @@ main.column {
     max-width: 44rem;
 }
 
+/* The organiser's page: under the link, the names and rules and the
+   draws, one after the other, or side by side where there's room */
+.admin-panels,
+.admin-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+@media (min-width: 64rem) {
+    .column-wide {
+        max-width: 76rem;
+    }
+
+    .footer.column-wide {
+        max-width: 74rem;
+    }
+
+    .admin-panels {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+    }
+}
+
 /* As on blakeslee.uk: small, in the footer's colour, the name linked
    home, set apart by its underline. */
 .copyright {

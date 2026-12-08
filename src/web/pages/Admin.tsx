@@ -133,9 +133,14 @@ function Organiser(props: SectionProps) {
                 <ShareMessage key={group.draws.at(0)?.id ?? 'none'} group={group} link={link} />
             </section>
 
-            <People {...props} onRemoved={setRemovals} />
-            <RulesSection {...props} />
-            <Draws {...props} removals={removals} onRemoved={setRemovals} />
+            {/* (the names and rules on one side and the draws on the other, where there's room) */}
+            <div className="admin-panels">
+                <div className="admin-setup">
+                    <People {...props} onRemoved={setRemovals} />
+                    <RulesSection {...props} />
+                </div>
+                <Draws {...props} removals={removals} onRemoved={setRemovals} />
+            </div>
 
             <p className="organiser-link">
                 <Link href={paths.group(group.id)}>See the page everyone else sees</Link>
