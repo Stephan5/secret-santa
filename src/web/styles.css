@@ -1,6 +1,6 @@
 /* A snowy Christmas night. A dark sky behind everything, lit holly green
-   and cranberry, snow falling and settling on the footer; black
-   screens for cards, edged in tinsel colours; large, friendly letters
+   and cranberry, snow falling and settling on the footer; quiet panels of
+   night for cards, cranberry for what matters; large, friendly letters
    (Baloo 2, OFL) for headings and a screen's type (Space Mono, OFL) for
    the small print. The name drawn is handwritten (Caveat, OFL), in
    black, on the back of folded wrapping paper (Slip.css).
@@ -91,10 +91,10 @@
     --space: #0a0c1e;
     --nebula-green: rgb(24 92 70 / 0.55);
     --nebula-red: rgb(120 20 45 / 0.5);
-    --screen: rgb(5 6 14 / 0.97);
-    --field: #0d0f22;
+    --screen: rgb(14 16 34 / 0.97);
+    --field: #080a1a;
 
-    /* tinsel: the screens' colours, one to each */
+    /* tinsel: the front page's step keys, and red for what takes away */
     --tinsel-red: #ff5468;
     --tinsel-green: #5ee68a;
     --tinsel-gold: #ffd257;
@@ -105,16 +105,12 @@
     --surface: var(--screen);
     --ink: #eceaf5;
     --muted: #a7a4c2;
-    --line: rgb(236 234 245 / 0.18);
+    --line: rgb(236 234 245 / 0.1);
+    --line-strong: rgb(236 234 245 / 0.18);
     /* (the buttons' red is a shade darker than the tinsel, so white on it
        is legible) */
     --red: #d0263f;
     --red-strong: #e3354e;
-    /* (the organiser's keys: the front page's, with dark text, as there) */
-    --key-violet: var(--tinsel-violet);
-    --key-gold: var(--tinsel-gold);
-    --key-red: var(--tinsel-red);
-    --key-green: var(--tinsel-green);
     --on-red: #fff;
     --green: var(--tinsel-green);
     --gold: var(--tinsel-gold);
@@ -135,7 +131,10 @@
     --paper-pen: #1c1a19;
     --crease: rgb(120 90 50 / 0.18);
 
-    --radius: 0.75rem;
+    /* (panels; controls inside them, and the small keys) */
+    --radius: 1rem;
+    --radius-control: 0.625rem;
+    --radius-key: 0.5rem;
 }
 
 *,
@@ -238,8 +237,13 @@ p {
 }
 
 a {
-    color: var(--green);
+    color: var(--ink);
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
     text-underline-offset: 0.2em;
+}
+
+a:hover {
+    text-decoration-color: currentColor;
 }
 
 :focus-visible {
@@ -280,11 +284,8 @@ a {
 
 .eyebrow {
     font-family: var(--mono);
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--tinsel-gold);
+    font-size: 0.875rem;
+    color: var(--muted);
 }
 
 .stack {
@@ -308,30 +309,15 @@ a {
     gap: 0.5rem 1rem;
 }
 
-/* A screen: black, edged in its own tinsel colour (--entry), glowing
-   faintly. Each says which colour it is (card-gold and so on), so that
-   none on a page is next to one the same. */
+/* A panel: a step up from the sky, edged in a hairline, floating a little
+   over it. All alike, so what's in them leads: the slip, the names. */
 .card {
-    --entry: var(--tinsel-violet);
     position: relative;
     background: var(--surface);
-    border: 2px solid var(--entry);
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 2rem;
-    box-shadow:
-        0 0 1.5rem color-mix(in srgb, var(--entry) 22%, transparent),
-        0 1rem 2rem var(--shadow);
-}
-
-.card-gold { --entry: var(--tinsel-gold); }
-.card-green { --entry: var(--tinsel-green); }
-.card-red { --entry: var(--tinsel-red); }
-.card-ice { --entry: var(--tinsel-ice); }
-.card-violet { --entry: var(--tinsel-violet); }
-
-.card h2,
-.card h3 {
-    color: var(--entry);
+    padding: 1.5rem;
+    box-shadow: 0 1rem 2rem var(--shadow);
 }
 
 /* (snow settling on a screen's top edge: Snowdrift.tsx, snow.ts) */
@@ -347,7 +333,7 @@ a {
 .field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.5rem;
     border: 0;
     padding: 0;
     margin: 0;
@@ -361,23 +347,19 @@ a {
 
 legend.label,
 .field > .label {
-    font-family: var(--mono);
-    font-size: 0.85rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--tinsel-violet);
+    font-weight: 600;
+    color: var(--ink);
 }
 
 /* (a fieldset's legend sits outside its flex layout, so it doesn't get
    the gap a field's other label does: given it here) */
 legend.label {
     padding: 0;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.5rem;
 }
 
 .hint {
-    font-size: 0.92rem;
+    font-size: 0.9375rem;
     color: var(--muted);
     display: block;
 }
@@ -388,9 +370,9 @@ textarea {
     font: inherit;
     color: var(--ink);
     background: var(--field);
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    padding: 0.625rem 0.75rem;
     width: 100%;
     min-width: 0;
 }
@@ -399,19 +381,16 @@ textarea {
     resize: vertical;
 }
 
-/* Choices: a little like the buttons, rounder and chunkier than a text
-   box, with an arrow of their own */
+/* Choices: a text box with an arrow of its own */
 select {
     appearance: none;
     min-height: 3rem;
-    padding: 0.65rem 2.75rem 0.65rem 1rem;
-    border-radius: 0.9rem;
-    font-weight: 600;
+    padding: 0.625rem 2.75rem 0.625rem 0.75rem;
+    font-weight: 500;
     cursor: pointer;
     background:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%238ce6ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 1rem center / 0.8rem no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23a7a4c2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 1rem center / 0.75rem no-repeat,
         var(--field);
-    box-shadow: inset 0 0.08rem 0 rgb(255 255 255 / 0.06), inset 0 -0.2rem 0 rgb(0 0 0 / 0.35);
 }
 
 select:hover:not(:disabled) {
@@ -427,7 +406,7 @@ select option {
 input[type='checkbox'] {
     width: 1.15rem;
     height: 1.15rem;
-    margin: 0.2rem 0 0;
+    margin: 0.25rem 0 0;
     accent-color: var(--red);
     flex: none;
 }
@@ -447,11 +426,11 @@ input[type='checkbox'] {
 
 .chip-check {
     display: inline-flex;
-    gap: 0.45rem;
+    gap: 0.5rem;
     align-items: center;
-    padding: 0.35rem 0.75rem 0.35rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
+    padding: 0.25rem 0.75rem 0.25rem 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
     background: var(--field);
     cursor: pointer;
 }
@@ -461,7 +440,7 @@ input[type='checkbox'] {
 }
 
 .chip-check:has(input:checked) {
-    border-color: var(--tinsel-red);
+    border-color: var(--red);
 }
 
 .inline-form {
@@ -492,9 +471,9 @@ input[type='checkbox'] {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    padding: 0.6rem 1.1rem;
-    border-radius: 999px;
-    border: 1px solid var(--line);
+    padding: 0.625rem 1rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--line-strong);
     background: var(--surface);
     color: var(--ink);
     text-decoration: none;
@@ -515,6 +494,12 @@ input[type='checkbox'] {
 
 .button:hover:not(:disabled) {
     border-color: var(--muted);
+}
+
+.button,
+.key,
+select {
+    transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
 }
 
 .button:disabled {
@@ -538,7 +523,8 @@ input[type='checkbox'] {
     font-weight: 800;
     letter-spacing: 0.01em;
     font-size: 1.25rem;
-    padding: 0.85rem 1.5rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.75rem;
     align-self: flex-start;
     /* (onto two lines, rather than out of what it's in, where there isn't
        room for it on one) */
@@ -550,8 +536,8 @@ input[type='checkbox'] {
 }
 
 .button-small {
-    padding: 0.35rem 0.8rem;
-    font-size: 0.92rem;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.875rem;
 }
 
 .button-quiet {
@@ -565,10 +551,15 @@ input[type='checkbox'] {
     background: none;
     border: 0;
     padding: 0;
-    color: var(--green);
+    color: var(--ink);
     text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
     text-underline-offset: 0.2em;
     cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+    text-decoration-color: currentColor;
 }
 
 .link-button:disabled {
@@ -576,40 +567,33 @@ input[type='checkbox'] {
     cursor: not-allowed;
 }
 
-/* The organiser's actions on a name, a rule or a draw's names: small keys,
-   like the front page's numbered ones (Page.css's .step-key), coloured by
-   what they do: violet to change, gold to reset, red to take out, green to
-   put back. The tinsel colours, with dark text, as on the front page, in
-   the primary buttons' type. */
+/* The organiser's actions on a name, a rule or a draw's names: small,
+   quiet keys, so a list of names reads as names, not a row of buttons;
+   red only for taking someone or something out. */
 .key {
     font: inherit;
-    font-size: 0.92rem;
-    font-weight: 600;
+    font-size: 0.875rem;
+    font-weight: 500;
     line-height: 1.2;
-    padding: 0.3rem 0.65rem 0.38rem;
-    border: 0;
-    border-radius: 0.5rem;
-    background: var(--key-violet);
-    color: var(--space);
-    box-shadow: inset 0 0.1rem 0 rgb(255 255 255 / 0.3), inset 0 -0.18rem 0 rgb(0 0 0 / 0.3);
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-key);
+    background: rgb(236 234 245 / 0.06);
+    color: var(--ink);
     cursor: pointer;
     white-space: nowrap;
 }
 
-.key-violet { background: var(--key-violet); }
-.key-gold { background: var(--key-gold); }
-.key-red { background: var(--key-red); }
+.key-red { color: var(--tinsel-red); }
 .key-blank { display: inline-block; visibility: hidden; }
-.key-green { background: var(--key-green); }
 
 .key:hover:not(:disabled) {
-    filter: brightness(1.08);
+    background: rgb(236 234 245 / 0.12);
 }
 
 /* (pressed in) */
 .key:active:not(:disabled) {
-    translate: 0 0.06rem;
-    box-shadow: inset 0 0.15rem 0.25rem rgb(0 0 0 / 0.35);
+    translate: 0 1px;
 }
 
 .key:disabled {
@@ -621,8 +605,8 @@ input[type='checkbox'] {
 
 .error-note,
 .warning {
-    padding: 0.6rem 0.85rem;
-    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-control);
 }
 
 .error-note {
@@ -640,21 +624,15 @@ input[type='checkbox'] {
     padding: 2rem 0;
 }
 
+/* A draw's state, or who's organising, beside its name: quiet meta */
 .badge {
     font-family: var(--mono);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 0.15rem 0.65rem;
-    border-radius: 999px;
-    background: var(--warning-bg);
+    font-size: 0.8125rem;
     color: var(--warning-ink);
 }
 
 .badge-drawn {
-    background: color-mix(in srgb, var(--green) 16%, transparent);
-    color: var(--green);
+    color: var(--muted);
 }
 
 /* Lists of people */
@@ -671,7 +649,7 @@ input[type='checkbox'] {
     justify-content: space-between;
     align-items: center;
     gap: 0.25rem 1rem;
-    padding: 0.55rem 0;
+    padding: 0.5rem 0;
     border-bottom: 1px solid var(--line);
 }
 
@@ -682,8 +660,8 @@ input[type='checkbox'] {
 /* (asking, under someone in the list, what taking them out should do) */
 .people .leaving {
     flex-basis: 100%;
-    gap: 0.6rem;
-    padding: 0.25rem 0 0.35rem;
+    gap: 0.5rem;
+    padding: 0.25rem 0 0.5rem;
 }
 
 .person-name {
@@ -695,7 +673,7 @@ input[type='checkbox'] {
     display: inline-flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.45rem;
+    gap: 0.5rem;
     align-items: center;
     /* (kept to the right, should it go onto a line of its own) */
     margin-left: auto;
@@ -797,7 +775,7 @@ input[type='checkbox'] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem 0.45rem;
+    gap: 0.25rem 0.5rem;
     /* (as narrow as the name, or the badge, gets, but not breaking the name
        mid-word to make room) */
     min-width: min-content;
@@ -808,10 +786,5 @@ input[type='checkbox'] {
 }
 
 .badge-organiser {
-    /* (small, so it fits beside the name more often than not) */
-    font-size: 0.64rem;
-    letter-spacing: 0.03em;
-    padding: 0.1rem 0.45rem;
-    background: color-mix(in srgb, var(--tinsel-violet) 18%, transparent);
-    color: var(--tinsel-violet);
+    color: var(--muted);
 }

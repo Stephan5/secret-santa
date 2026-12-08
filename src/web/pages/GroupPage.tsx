@@ -45,16 +45,14 @@ export function GroupPage({groupId}: {groupId: string}) {
                 <h1>{group.name}</h1>
             </header>
 
-            {!current && <p className="card card-gold"><Snowdrift ledge="not-drawn" />Names haven't been drawn yet. Check back once {organiser ?? 'the group organiser'} has drawn them.</p>}
+            {!current && <p className="card"><Snowdrift ledge="not-drawn" />Names haven't been drawn yet. Check back once {organiser ?? 'the group organiser'} has drawn them.</p>}
             {current && <CurrentDraw key={current.id} group={group} draw={current} opened={opened} onRevealed={reload} onShown={setOpened} nameOf={nameOf} />}
 
             {earlier.length > 0 && (
                 <section className="earlier">
                     <h2>Earlier draws</h2>
-                    {/* (green and violet in turn, counting from the first draw,
-                         so each keeps its colour as more are made) */}
-                    {earlier.map((draw, i) => (
-                        <EarlierDraw key={draw.id} draw={draw} nameOf={nameOf} colour={(earlier.length - 1 - i) % 2 === 0 ? 'card-green' : 'card-violet'} />
+                    {earlier.map(draw => (
+                        <EarlierDraw key={draw.id} draw={draw} nameOf={nameOf} />
                     ))}
                 </section>
             )}
@@ -78,7 +76,7 @@ function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group:
     if (draw.status === 'pending') {
         return (
             <>
-                <section className="card card-gold">
+                <section className="card">
                     <Snowdrift ledge="not-drawn" />
                     <h2 className="draw-title">{draw.name}</h2>
                     <p>Names haven't been drawn yet. Check back once {organiser ?? 'the group organiser'} has drawn them.</p>
@@ -92,7 +90,7 @@ function CurrentDraw({group, draw, opened, onRevealed, onShown, nameOf}: {group:
     if (draw.results) {
         return (
             <>
-                <section className="card card-gold stack finished">
+                <section className="card stack finished">
                     <h2>That's {draw.name} done</h2>
                     <p>
                         When it's time for the next one, {organiser ?? 'the group organiser'} can start a new draw, and it'll show up
@@ -185,7 +183,7 @@ function Reveal({groupId, draw, people, organiserName, opened, onRevealed, onSho
     const off = (which: typeof step) => which !== step || undefined
     return (
         <section className="reveal">
-            <div className="card card-red reveal-panel">
+            <div className="card reveal-panel">
                 <Snowdrift ledge="reveal" />
                 <h2 className="draw-title">Draw: {draw.name}</h2>
                 <div className="reveal-layers">
@@ -279,7 +277,7 @@ function longest(people: Person[]): string {
 // already knows).
 function StartYourOwn({heading}: {heading: string}) {
     return (
-        <aside className="card card-green start-your-own">
+        <aside className="card start-your-own">
             <h2>{heading}</h2>
             <p>
                 Work, friends, the other side of the family: start a Secret Santa of your own. It takes a
@@ -324,10 +322,10 @@ function Pairings({draw, nameOf}: {draw: Draw, nameOf: (id: string) => string}) 
 // An earlier draw, small: what it was called, when it was drawn, and its
 // full results, folded away, once they're shown; or, till then, when they
 // will be, or that they won't.
-function EarlierDraw({draw, nameOf, colour}: {draw: Draw, nameOf: (id: string) => string, colour: string}) {
+function EarlierDraw({draw, nameOf}: {draw: Draw, nameOf: (id: string) => string}) {
     const drawn = draw.drawnAt ? `Drawn ${formatDay(draw.drawnAt)}.` : 'Drawn.'
     return (
-        <section className={`card ${colour} earlier-draw`}>
+        <section className="card earlier-draw">
             <Snowdrift ledge={`draw-${draw.id}`} />
             <h3>{draw.name}</h3>
             {draw.results && (

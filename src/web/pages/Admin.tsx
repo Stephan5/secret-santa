@@ -63,7 +63,7 @@ function SignIn({group, onSignedIn}: {group: Group, onSignedIn: (token: string) 
     return (
         <Page title={group.name}>
             <h1>{group.name}</h1>
-            <form className="card card-gold stack" onSubmit={submit}>
+            <form className="card stack" onSubmit={submit}>
                 <Snowdrift ledge="sign-in" />
                 <label className="field">
                     <span className="label">Organiser password</span>
@@ -123,7 +123,7 @@ function Organiser(props: SectionProps) {
                 <OrganisedBy {...props} />
             </header>
 
-            <section className="card card-gold stack">
+            <section className="card stack">
                 <Snowdrift ledge="share-link" />
                 <h2>Send everyone this link</h2>
                 <CopyLink url={link} />
@@ -270,7 +270,7 @@ function OrganisedBy({group, setGroup, client, signedOut}: SectionProps) {
         return (
             <p className="organised-by">
                 <span>Organised by <strong>{organiser.name}</strong></span>
-                <button type="button" className="key key-violet" onClick={() => { setChosen(organiser.id); setChoosing(true) }}>Change</button>
+                <button type="button" className="key" onClick={() => { setChosen(organiser.id); setChoosing(true) }}>Change</button>
             </p>
         )
     }
@@ -315,7 +315,7 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
         return (
             <div className="title-row group-title">
                 <h1>{group.name}</h1>
-                <button type="button" className="key key-violet" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
+                <button type="button" className="key" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
             </div>
         )
     }
@@ -388,7 +388,7 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
     }
 
     return (
-        <section className="card card-green stack">
+        <section className="card stack">
             <Snowdrift ledge="names" />
             <h2>Names in the hat</h2>
             {active.length === 0 && <p className="muted">Nobody yet.</p>}
@@ -415,7 +415,7 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
                                     </span>
                                 ) : <span className="person-name">{person.name}</span>}
                                 <span className="actions">
-                                    <button type="button" className="key key-violet" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
+                                    <button type="button" className="key" onClick={() => setRenaming({id: person.id, name: person.name})}>Rename</button>
                                     {/* (the organiser stays in the hat, unless someone else takes
                                         over: a blank the button's size keeps their Rename in line) */}
                                     {person.id !== group.organiserId ? (
@@ -446,7 +446,7 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
                         {removed.map(person => (
                             <li key={person.id}>
                                 <span className="person-name muted">{person.name}</span>
-                                <button type="button" className="key key-green" disabled={busy}
+                                <button type="button" className="key" disabled={busy}
                                     onClick={() => act(() => client.updatePerson(person.id, {active: true}))}>Put back</button>
                             </li>
                         ))}
@@ -497,7 +497,7 @@ function RulesSection({group, setGroup, client, signedOut}: SectionProps) {
     const save = (changes: Partial<Rules>) => act(() => client.saveRules({...rules, ...changes}))
 
     return (
-        <section className="card card-ice stack">
+        <section className="card stack">
             <Snowdrift ledge="rules" />
             <h2>Rules</h2>
 
@@ -606,7 +606,7 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                 {!creating && <button type="button" className="button" onClick={startCreating}>New draw</button>}
             </div>
             {creating && (
-                <form className={`card ${drawColour(group.draws.length)} stack`} onSubmit={async event => {
+                <form className="card stack" onSubmit={async event => {
                     event.preventDefault()
                     const created = await act(async () => {
                         const next = await client.createDraw({
@@ -639,19 +639,12 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                 </form>
             )}
             {/* (keyed on what its form holds, so it starts afresh when that changes underneath it) */}
-            {group.draws.map((draw, i) => (
-                <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw} colour={drawColour(group.draws.length - 1 - i)}
+            {group.draws.map(draw => (
+                <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw}
                     removal={removals.find(r => r.drawId === draw.id) ?? null} onRemoved={removal => onRemoved([removal])} />
             ))}
         </section>
     )
-}
-
-// A draw's screen's colour, by how many came before it (they're listed
-// newest first): violet and red in turn, so it's the same while it's being
-// made as once it has been, and doesn't change as more are added
-function drawColour(before: number) {
-    return before % 2 === 0 ? 'card-violet' : 'card-red'
 }
 
 function Participants({people, chosen, onChange, disabled = false}: {people: Person[], chosen: Set<string>, onChange: (chosen: Set<string>) => void, disabled?: boolean}) {
@@ -828,7 +821,7 @@ function DrawDetailsForm({draw, client, act, busy}: {draw: Draw, client: AdminAp
 
 type Removal = {drawId: string, name: string, warning: string | null}
 
-function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, onRemoved}: SectionProps & {draw: Draw, colour: string, removal: Removal | null, onRemoved: (removal: Removal) => void}) {
+function DrawCard({group, setGroup, client, signedOut, draw, removal, onRemoved}: SectionProps & {draw: Draw, removal: Removal | null, onRemoved: (removal: Removal) => void}) {
     const {act, busy, error} = useAction(setGroup, signedOut)
     const [chosen, setChosen] = useState(() => new Set(draw.participantIds))
     const [giftsEach, setGiftsEach] = useState(draw.giftsEach)
@@ -856,7 +849,7 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
     }
 
     return (
-        <article className={`card ${colour} stack draw-card`}>
+        <article className="card stack draw-card">
             <Snowdrift ledge={`draw-${draw.id}`} />
             <header className="title-row">
                 <h3>{draw.name}</h3>
@@ -900,7 +893,7 @@ function DrawCard({group, setGroup, client, signedOut, draw, colour, removal, on
                                     <span className="actions">
                                         <span className={looked ? 'looked' : 'muted'}>{looked ? 'Opened' : 'Not yet'}</span>
                                         {looked && (
-                                            <button type="button" className="key key-gold" disabled={busy}
+                                            <button type="button" className="key" disabled={busy}
                                                 aria-label={`Reset ${nameOf(id)}`}
                                                 onClick={() => confirm(`Reset ${nameOf(id)}'s? Whoever opened it loses it, and it can be opened again on any device.`)
                                                     && act(() => client.resetReveal(draw.id, id))}>Reset</button>

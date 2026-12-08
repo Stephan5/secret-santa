@@ -122,7 +122,7 @@ main.column {
 .wordmark {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.5rem;
     font-family: var(--friendly);
     font-weight: 800;
     font-size: 1.05rem;
@@ -221,7 +221,7 @@ main.column {
 .group-head {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.25rem;
 }
 
 .organiser-link {
@@ -253,7 +253,7 @@ main.column {
    from the wider gaps between the panels themselves) */
 .reveal > p + p,
 .organiser-link {
-    margin-top: -0.6rem;
+    margin-top: -0.5rem;
 }
 
 /* (a draw whose results are out, until the next one) */
@@ -373,8 +373,8 @@ main.column {
 .card.earlier-draw {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 1.25rem 1.5rem;
+    gap: 0.25rem;
+    padding: 1.25rem;
 }
 
 .earlier-draw h3 {
@@ -382,11 +382,7 @@ main.column {
 }
 
 .earlier-draw details {
-    margin-top: 0.4rem;
-}
-
-.earlier-draw summary {
-    color: var(--entry);
+    margin-top: 0.5rem;
 }
 
 .pairings {
@@ -396,7 +392,7 @@ main.column {
     margin: 0 auto;
     padding: 0;
     display: grid;
-    gap: 0.35rem;
+    gap: 0.5rem;
 }
 
 .pairings li {
@@ -404,10 +400,10 @@ main.column {
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.55rem 0.9rem;
-    background: var(--surface);
+    padding: 0.5rem 0.75rem;
+    background: var(--field);
     border: 1px solid var(--line);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-control);
 }
 
 .pair-name {
@@ -477,7 +473,7 @@ textarea {
 .draw-notes {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.5rem;
 }
 
 .draw-notes h2 {
@@ -495,6 +491,6 @@ textarea {
 
 /* (the plan and the message apart, as two things said) */
 .draw-plan + .draw-message {
-    padding-top: 0.6rem;
+    padding-top: 0.5rem;
     border-top: 1px solid var(--line);
 }

@@ -10,7 +10,7 @@ export function DrawNotes({draw, giftsEach, from, ledge}: {draw: DrawDetails, gi
     const plan = planOf(draw, giftsEach, (text, key) => <strong key={key} className="nowrap">{text}</strong>)
     if (!plan && !draw.message) return null
     return (
-        <section className="card card-ice draw-notes">
+        <section className="card draw-notes">
             <Snowdrift ledge={ledge} />
             <h2>From {from ?? 'the organiser'}</h2>
             {plan && <p className="draw-plan">{plan}</p>}
