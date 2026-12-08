@@ -1,0 +1,15 @@
+# Litestream (https://litestream.io): copies the SQLite database to object
+# storage as it changes, and back again onto a new volume (start.sh). The
+# bucket is Cloudflare R2's, kept apart from Fly so either can go without
+# the other. Everything here comes from the environment: DB_PATH from
+# fly.toml, the rest from Fly's secrets (docs/fly.md).
+dbs:
+  - path: ${DB_PATH}
+    replica:
+      type: s3
+      bucket: ${LITESTREAM_BUCKET}
+      path: secret-santa
+      endpoint: ${LITESTREAM_ENDPOINT}
+      region: auto
+      access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
+      secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}

@@ -1,7 +1,7 @@
 import type {DrawDetails, DrawStatus, Rules} from '../../shared/api.ts'
 
 // What the API keeps, and the operations on it. There are two
-// implementations, DynamoDB's (dynamo.ts) and an in-memory one for local
+// implementations, SQLite's (sqlite.ts) and an in-memory one for local
 // development and tests (memory.ts), held to the same behaviour by the
 // tests in store.test.ts, run against both.
 //
@@ -127,8 +127,8 @@ export interface Store {
     deleteSession(tokenHash: string): Promise<void>
 
     // Adds one to a counter and returns its new value. expiresAt is only
-    // housekeeping, when it may be deleted (DynamoDB's TTL does that some
-    // time after): a count isn't reset then, so a rate limit puts its time
+    // housekeeping, when it may be deleted (SQLite's purgeExpired does that
+    // some time after): a count isn't reset then, so a rate limit puts its time
     // window in the key.
     increment(key: string, expiresAt: Date): Promise<number>
 }

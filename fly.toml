@@ -1,9 +1,9 @@
-# Fly.io, while the AWS account can't run the Lambda or CloudFront: the
-# Dockerfile's Node server (src/api/server.ts), serving the site and the API,
-# on the same DynamoDB table in eu-west-2. See docs/fly.md.
+# Fly.io: the Dockerfile's Node server (src/api/server.ts), serving the site
+# and the API, on a SQLite database on the volume below, which Litestream
+# copies to Cloudflare R2 as it changes. See docs/fly.md.
 #
-# The app's name is global across Fly. CI and infra/dns.tf read it from
-# here; it's also in infra/fly/dns.json and docs/fly.md's commands.
+# The app's name is global across Fly. CI reads it from here; it's also in
+# docs/fly.md's commands.
 app = "secret-santa-sorted"
 primary_region = "lhr"
 
@@ -11,11 +11,16 @@ primary_region = "lhr"
   dockerfile = "Dockerfile"
 
 [env]
-  TABLE_NAME = "secret-santa"
-  AWS_REGION = "eu-west-2"
+  DB_PATH = "/data/secret-santa.db"
   # Fly's proxy sets this to the client's address, overwriting any the
   # client sent, and is the only way in, so it can be trusted
   CLIENT_IP_HEADER = "fly-client-ip"
+
+# The database's volume, made once by hand (docs/fly.md). A volume is one
+# machine's, in one place: the copy in R2 is what survives losing it.
+[mounts]
+  source = "secret_santa_data"
+  destination = "/data"
 
 [http_service]
   internal_port = 8080

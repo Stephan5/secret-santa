@@ -129,6 +129,7 @@ export type ApiError = {
     blockers?: RuleName[]
 }
 
-// The header admin requests carry their session token in. Not Authorization:
-// CloudFront signs its requests to the Lambda with that.
+// The header admin requests carry their session token in. (Not
+// Authorization, which CloudFront used to sign its requests to the old
+// Lambda with.)
 export const adminTokenHeader = 'x-admin-token'

@@ -9,24 +9,17 @@ dist
 test-results
 playwright-report
 
-# Terraform
-.terraform
-*.tfstate
-*.tfstate.*
-*.tfplan
-crash.log
-
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
 *.sw?
-dist-api
 dist-server
-infra/.build
-*.tfvars
-!*.tfvars.example
 
-# DynamoDB Local, if started from here
-dynamodb-local-metadata.json
+# SQLite databases, and the old DynamoDB table's export (docs/fly.md), which
+# holds password hashes
+*.db
+*.db-shm
+*.db-wal
+secret-santa-dynamodb*.json

@@ -15,8 +15,7 @@
     ]
   },
   "ignorePatterns": [
-    "infra/spa-rewrite.js",
     "dist/**",
-    "dist-api/**"
+    "dist-server/**"
   ]
 }

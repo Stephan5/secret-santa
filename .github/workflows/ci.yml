@@ -17,12 +17,6 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      # For the store's tests against DynamoDB (src/api/store/store.test.ts)
-      dynamodb:
-        image: amazon/dynamodb-local:2.6.1
-        ports:
-          - 8000:8000
     steps:
       - uses: actions/checkout@v7
 
@@ -36,8 +30,6 @@ jobs:
       - run: npm run build
 
       - run: npm test
-        env:
-          DYNAMODB_ENDPOINT: http://localhost:8000
 
       - id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -59,116 +51,31 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+      # The image Fly will build, made here too so a pull request finds out
+      # if it's broken: Litestream's binary runs in it, and the entry point
+      # refuses to start without its settings
+      - run: docker build -t secret-santa .
+      - run: docker run --rm --entrypoint litestream secret-santa version
+      - name: The entry point wants its settings
+        run: |
+          if docker run --rm secret-santa; then exit 1; fi
+
       # What the deploy job deploys: exactly what was tested
       - uses: actions/upload-artifact@v7
         with:
           name: build
           path: |
             dist/
-            dist-api/
             dist-server/
           retention-days: 7
 
-  terraform:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.17.2
-      - run: terraform fmt -check -recursive infra
-      - run: terraform -chdir=infra init -backend=false -lockfile=readonly -input=false
-      - run: terraform -chdir=infra validate
-      # (both var.hosting's, against mocked providers)
-      - run: terraform -chdir=infra test
-      - run: terraform -chdir=infra/bootstrap init -backend=false -lockfile=readonly -input=false
-      - run: terraform -chdir=infra/bootstrap validate
-
-  # Pushes to master, once everything has passed, and once the AWS side is
-  # set up (the repository variables AWS_DEPLOY_ROLE_ARN and TF_STATE_BUCKET,
-  # from the README's bootstrap steps). The role only trusts master's pushes
-  # anyway.
-  #
-  # Where the site runs is the repository variable HOSTING: "aws" (S3, the
-  # Lambda and CloudFront: this job) or "fly" (the Node server on Fly.io:
-  # deploy-fly, below), while the AWS account can't make CloudFront
-  # distributions or run the Lambda. On Fly, nothing here runs Terraform
-  # against AWS at all. Unset, nothing's deployed. See docs/fly.md.
+  # Pushes to master, once the tests pass: the site and API on Fly.io
+  # (fly.toml, the Dockerfile), the image made from the build that was
+  # tested, by Fly's builder. Needs the repository secret FLY_API_TOKEN, a
+  # deploy token for the app (docs/fly.md).
   deploy:
-    needs: [test, terraform]
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.AWS_DEPLOY_ROLE_ARN != ''
-      && vars.HOSTING == 'aws'
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
-    env:
-      TF_VAR_hosting: aws
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: build
-
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: 1.17.2
-          # (so $(terraform output -raw …) gives just the value)
-          terraform_wrapper: false
-
-      - uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: eu-west-2
-
-      - run: terraform -chdir=infra init -input=false -lockfile=readonly -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
-      - run: terraform -chdir=infra apply -input=false -auto-approve
-
-      - id: outputs
-        run: |
-          echo "bucket=$(terraform -chdir=infra output -raw site_bucket)" >> "$GITHUB_OUTPUT"
-          echo "distribution=$(terraform -chdir=infra output -raw distribution_id)" >> "$GITHUB_OUTPUT"
-          echo "url=$(terraform -chdir=infra output -raw url)" >> "$GITHUB_OUTPUT"
-
-      # Hashed assets cached for good, index.html never (so a deploy shows at
-      # once), the rest briefly; then whatever's left from the last deploy
-      # removed.
-      - name: Upload the site
-        env:
-          BUCKET: ${{ steps.outputs.outputs.bucket }}
-        run: |
-          aws s3 sync dist/assets "s3://$BUCKET/assets" --cache-control "public, max-age=31536000, immutable"
-          aws s3 sync dist "s3://$BUCKET" --exclude "assets/*" --exclude index.html --cache-control "public, max-age=300"
-          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --cache-control "no-cache"
-          aws s3 sync dist "s3://$BUCKET" --delete --size-only
-
-      - run: aws cloudfront create-invalidation --distribution-id "${{ steps.outputs.outputs.distribution }}" --paths "/*"
-
-      # The API answers through CloudFront: a GET, and a POST, whose body
-      # hash CloudFront's signature depends on (a 400 for the empty name is
-      # the API answering; a 403 would be CloudFront or Lambda refusing).
-      - name: Smoke test
-        env:
-          URL: ${{ steps.outputs.outputs.url }}
-        run: |
-          curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors "$URL/api/health"
-          body='{"name":""}'
-          hash=$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)
-          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$URL/api/groups" \
-            -H 'content-type: application/json' -H "x-amz-content-sha256: $hash" --data "$body")
-          echo "POST /api/groups: $status"
-          test "$status" = 400
-          curl --fail --silent --show-error --output /dev/null "$URL/"
-
-  # The site and API on Fly.io (fly.toml, the Dockerfile), when HOSTING is
-  # "fly": the image is made from the build that was tested, by Fly's
-  # builder. Needs the repository secret FLY_API_TOKEN, a deploy token for
-  # the app (docs/fly.md).
-  deploy-fly:
-    needs: [test, terraform]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.HOSTING == 'fly'
+    needs: [test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
