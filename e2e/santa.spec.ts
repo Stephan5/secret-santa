@@ -379,15 +379,15 @@ test('everyone is told who is organising, who stays in the hat until they hand i
 
     // The organiser can't take themselves out of the hat…
     await signIn(page, group.id)
-    await expect(page.locator('.organised-by')).toContainText('Organised by Mum')
+    await expect(page.locator('.settings')).toContainText('OrganiserMum')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toHaveCount(0)
     await expect(page.getByRole('button', {name: 'Take Dad out of the hat'})).toBeVisible()
 
     // …until someone else takes over
-    await page.locator('.organised-by').getByRole('button', {name: 'Change'}).click()
+    await page.getByRole('button', {name: 'Change organiser'}).click()
     await page.getByLabel('Organiser', {exact: true}).selectOption({label: 'Dad'})
-    await page.locator('.organised-by').getByRole('button', {name: 'Save'}).click()
-    await expect(page.locator('.organised-by')).toContainText('Organised by Dad')
+    await page.locator('.settings').getByRole('button', {name: 'Save'}).click()
+    await expect(page.locator('.settings')).toContainText('OrganiserDad')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toBeVisible()
     // (still signed in, in this tab, they're told to do it themselves…)
     await page.goto(`/g/${group.id}`)

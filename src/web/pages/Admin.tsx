@@ -119,8 +119,7 @@ function Organiser(props: SectionProps) {
         <Page title={`${group.name}`} wide>
             <header className="group-head">
                 <p className="eyebrow">Organiser</p>
-                <GroupName {...props} />
-                <OrganisedBy {...props} />
+                <h1>{group.name}</h1>
             </header>
 
             <section className="card stack">
@@ -136,6 +135,15 @@ function Organiser(props: SectionProps) {
             {/* (the names and rules on one side and the draws on the other, where there's room) */}
             <div className="admin-panels">
                 <div className="admin-setup">
+                    {/* (its name and who's organising, each changed in its row) */}
+                    <section className="card stack">
+                        <Snowdrift ledge="settings" />
+                        <h2>This Secret Santa</h2>
+                        <ul className="people settings">
+                            <GroupName {...props} />
+                            <OrganisedBy {...props} />
+                        </ul>
+                    </section>
                     <People {...props} onRemoved={setRemovals} />
                     <RulesSection {...props} />
                 </div>
@@ -273,34 +281,36 @@ function OrganisedBy({group, setGroup, client, signedOut}: SectionProps) {
 
     if (organiser && !choosing) {
         return (
-            <p className="organised-by">
-                <span>Organised by <strong>{organiser.name}</strong></span>
-                <button type="button" className="key" onClick={() => { setChosen(organiser.id); setChoosing(true) }}>Change</button>
-            </p>
+            <li>
+                <span className="setting"><span className="hint">Organiser</span><span className="person-name">{organiser.name}</span></span>
+                <button type="button" className="key" aria-label="Change organiser" onClick={() => { setChosen(organiser.id); setChoosing(true) }}>Change</button>
+            </li>
         )
     }
     return (
-        <form className="inline-form organised-by" onSubmit={async event => {
-            event.preventDefault()
-            if (await act(() => client.setOrganiser(chosen))) setChoosing(false)
-        }}>
-            <label className="field">
-                <span className="hint">
-                    {organiser
-                        ? "Who's organising now? They'll need the password."
-                        : "Who's organising? Everyone will see it, so they know who to ask."}
-                </span>
-                <span className="inline-form">
-                    <select value={chosen} onChange={e => setChosen(e.target.value)} required aria-label="Organiser">
-                        <option value="">Choose…</option>
-                        {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                    <button type="submit" className="button button-primary" disabled={busy || !chosen}>Save</button>
-                    {organiser && <button type="button" className="button" onClick={() => setChoosing(false)}>Cancel</button>}
-                </span>
-            </label>
-            <ErrorNote message={error} />
-        </form>
+        <li>
+            <form className="inline-form setting-form" onSubmit={async event => {
+                event.preventDefault()
+                if (await act(() => client.setOrganiser(chosen))) setChoosing(false)
+            }}>
+                <label className="field">
+                    <span className="hint">
+                        {organiser
+                            ? "Who's organising now? They'll need the password."
+                            : "Who's organising? Everyone will see it, so they know who to ask."}
+                    </span>
+                    <span className="inline-form">
+                        <select value={chosen} onChange={e => setChosen(e.target.value)} required aria-label="Organiser">
+                            <option value="">Choose…</option>
+                            {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                        <button type="submit" className="button button-primary" disabled={busy || !chosen}>Save</button>
+                        {organiser && <button type="button" className="button" onClick={() => setChoosing(false)}>Cancel</button>}
+                    </span>
+                </label>
+                <ErrorNote message={error} />
+            </form>
+        </li>
     )
 }
 
@@ -318,22 +328,24 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
 
     if (!editing) {
         return (
-            <div className="title-row group-title">
-                <h1>{group.name}</h1>
-                <button type="button" className="key" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
-            </div>
+            <li>
+                <span className="setting"><span className="hint">Name</span><span className="person-name">{group.name}</span></span>
+                <button type="button" className="key" aria-label="Rename the Secret Santa" onClick={() => { setName(group.name); setEditing(true) }}>Rename</button>
+            </li>
         )
     }
     return (
-        <form className="inline-form" onSubmit={async event => {
-            event.preventDefault()
-            if (await act(() => client.rename(name))) setEditing(false)
-        }}>
-            <input value={name} onChange={e => setName(e.target.value)} maxLength={limits.groupName} required aria-label="Name" autoFocus />
-            <button type="submit" className="button button-primary" disabled={busy}>Save</button>
-            <button type="button" className="button" onClick={() => setEditing(false)}>Cancel</button>
-            <ErrorNote message={error} />
-        </form>
+        <li>
+            <form className="inline-form setting-form" onSubmit={async event => {
+                event.preventDefault()
+                if (await act(() => client.rename(name))) setEditing(false)
+            }}>
+                <input value={name} onChange={e => setName(e.target.value)} maxLength={limits.groupName} required aria-label="Name" autoFocus />
+                <button type="submit" className="button button-primary" disabled={busy}>Save</button>
+                <button type="button" className="button" onClick={() => setEditing(false)}>Cancel</button>
+                <ErrorNote message={error} />
+            </form>
+        </li>
     )
 }
 

@@ -749,25 +749,29 @@ select {
     flex: 0 1 auto;
 }
 
-/* The group's name, and who's organising under it, each with its key
-   beside it, not off at the far side: one under the other, alike */
-.title-row.group-title {
-    justify-content: flex-start;
-    align-items: center;
-    column-gap: 0.75rem;
-}
-
-/* Who's organising, under the group's name */
-.organised-by {
+/* The Secret Santa's name and who's organising: what it is, small, over
+   its value, with its key at the far side, as the names in the hat have;
+   changing one, its form takes the whole row */
+.setting {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    color: var(--muted);
+    flex-direction: column;
+    min-width: 0;
 }
 
-.organised-by strong {
-    color: var(--ink);
+.setting .hint {
+    font-size: 0.875rem;
+}
+
+.setting-form {
+    flex-basis: 100%;
+}
+
+/* (on a phone, the box on a line of its own, its buttons together under it) */
+@media (max-width: 30rem) {
+    .setting-form input,
+    .setting-form select {
+        flex-basis: 100%;
+    }
 }
 
 .person-label {
