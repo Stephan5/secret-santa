@@ -210,10 +210,10 @@ h1 {
 }
 
 /* Every page's title, wound round with Christmas lights (Lights.tsx):
-   a holly-green wire, brighter where it crosses the front of the letters
-   than where it runs behind them, its teardrop bulbs dimmer behind too.
-   The letters drawn again between, as the title is: white, cast in
-   cranberry. */
+   a holly-green wire, and teardrop bulbs in the tinsel colours, outlined
+   over a wash of their colour, like the slip's doodles. The letters drawn
+   again between the back of the wire and the front, as the title is:
+   white, cast in cranberry. */
 h1 {
     position: relative;
 }
@@ -227,26 +227,29 @@ h1 {
     text-shadow: none;
 }
 
-.lights-wire {
+.lights-wire path {
     fill: none;
-    stroke-width: 0.045em;
+    stroke: #3f9a5c;
+    stroke-width: 0.035em;
     stroke-linecap: round;
 }
 
-.lights-front .lights-wire {
-    stroke: #2f8a4e;
+.lights-back path {
+    stroke: #2a6b40;
 }
 
-.lights-back .lights-wire {
-    stroke: #1c4a2e;
+.lights-bulb {
+    stroke: #12301d;
+    stroke-width: 2.2;
+    stroke-linejoin: round;
 }
 
-.lights-back > g {
-    opacity: 0.7;
+.lights-wash {
+    opacity: 0.45;
 }
 
 .lights-cap {
-    fill: #1c4a2e;
+    fill: #12301d;
 }
 
 .lights-shadow text {
