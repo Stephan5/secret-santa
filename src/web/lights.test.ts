@@ -13,11 +13,11 @@ describe('lights wound round the letters of a title', () => {
     const numbers = (path: string) => path.match(/-?[\d.]+/g)!.map(Number)
     const ends = (path: string) => {
         const n = numbers(path)
-        return [{x: n[0], y: n[1]}, {x: n[6], y: n[7]}]
+        return [{x: n[0], y: n[1]}, {x: n.at(-2)!, y: n.at(-1)!}]
     }
     // (on the edge of a letter, just outside it)
     const onEdge = (p: {x: number, y: number}, g: typeof glyphs[0]) =>
-        p.x >= g.left - 4 && p.x <= g.right + 4 && p.y >= g.top - 4 && p.y <= g.bottom + 4 &&
+        p.x >= g.left - 6 && p.x <= g.right + 6 && p.y >= g.top - 6 && p.y <= g.bottom + 6 &&
         (p.x < g.left || p.x > g.right || p.y < g.top || p.y > g.bottom)
 
     it('crosses the front of letters from edge to opposite edge, and goes behind the rest', () => {

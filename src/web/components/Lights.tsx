@@ -69,7 +69,7 @@ export function Lights() {
                             <stop offset="1" style={{stopColor: `color-mix(in srgb, ${colour} 70%, #000)`}} />
                         </radialGradient>
                         <radialGradient id={`${id}-halo-${n}`}>
-                            <stop offset="0" style={{stopColor: colour, stopOpacity: 0.35}} />
+                            <stop offset="0" style={{stopColor: colour, stopOpacity: 0.22}} />
                             <stop offset="1" style={{stopColor: colour, stopOpacity: 0}} />
                         </radialGradient>
                     </g>
