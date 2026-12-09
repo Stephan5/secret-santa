@@ -20,19 +20,30 @@ describe('lights wound round the letters of a title', () => {
         p.x >= g.left - 4 && p.x <= g.right + 4 && p.y >= g.top - 4 && p.y <= g.bottom + 4 &&
         (p.x < g.left || p.x > g.right || p.y < g.top || p.y > g.bottom)
 
-    it('crosses the front of letters edge to edge, top to bottom or bottom to top, and goes behind the rest', () => {
+    it('crosses the front of letters from edge to opposite edge, and goes behind the rest', () => {
         const {front, back} = wind(glyphs, size)
-        assert.ok(front.length > 0)
-        assert.equal(front.length + back.length, glyphs.length * 2 - 1)
+        assert.ok(front.length > 0 && back.length > 0)
         for (const path of front) {
             const [from, to] = ends(path)
             const g = glyphs.find(g => onEdge(from, g) && onEdge(to, g))
             assert.ok(g, path)
-            assert.ok(Math.min(from.y, to.y) < g.top && Math.max(from.y, to.y) > g.bottom, path)
+            const upright = Math.min(from.y, to.y) < g.top && Math.max(from.y, to.y) > g.bottom
+            const level = Math.min(from.x, to.x) < g.left && Math.max(from.x, to.x) > g.right
+            assert.ok(upright || level, path)
         }
     })
 
-    it('is one unbroken wire, down one letter and up the next', () => {
+    it('goes round letters all sorts of ways along a longer line', () => {
+        const line = Array.from({length: 24}, (_, i) => ({left: i * 40, right: i * 40 + 30, top: 10, bottom: 52}))
+        const {front} = wind(line, size)
+        const level = front.filter(path => {
+            const [from, to] = ends(path)
+            return Math.abs(to.x - from.x) > Math.abs(to.y - from.y)
+        })
+        assert.ok(level.length > 0 && level.length < front.length, `${level.length} of ${front.length} level`)
+    })
+
+    it('is one unbroken wire', () => {
         const {front, back} = wind(glyphs, size)
         const passes = [...front, ...back].map(ends)
         // (every end but the first and last meets another)

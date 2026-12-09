@@ -1,14 +1,13 @@
 // A string of Christmas lights wound round the letters of a line of a
 // title, as if by hand. It goes round each letter's ink from edge to edge,
-// slanting across it from top to bottom, round behind, and up across the
-// next from bottom to top (never across the middle, where it would strike
-// it through): across the front of most, behind some, as it happened to go
-// round. Where it turns at an edge it runs along it, just outside, as wire
-// wrapped round something does. Small bulbs hang off it all along, close
-// together, sticking out from the letter at all sorts of angles: in front,
-// or behind, peeking out round the edges; never over the face of a letter,
-// so it can be read (in degrees: 90 points down). Never quite the same
-// twice along a line, but the same each time it's drawn.
+// any which way: upright, level or slanting across it, round behind and on
+// to the next; across the front of most, behind some, twice round a few.
+// Where it turns at an edge it runs along it, just outside, as wire wrapped
+// round something does. Small bulbs hang off it all along, close together,
+// sticking out from the letter at all sorts of angles: in front, or behind,
+// peeking out round the edges; never over the face of a letter, so it can
+// be read (in degrees: 90 points down). Never the same twice along a line,
+// but the same each time it's drawn.
 // Sizes are in pixels, from the title's font size.
 
 // A letter's ink: its left, right, top and bottom.
@@ -42,6 +41,14 @@ function on([a, b, c, d]: Point[], t: number): {at: Point, way: Point} {
 
 const degrees = (p: Point) => Math.atan2(p.y, p.x) * 180 / Math.PI
 
+// (the ways it goes across a letter, from one edge to the other: upright,
+// down or up; level, near its top or its bottom; slanting, down or up;
+// never through its middle, where it would strike it through. And twice
+// round a wide one: level across near its top, back behind, and level
+// across near its bottom.)
+const ways = [[0.35, 2.6], [2.4, 0.65], [3.72, 1.28], [3.25, 1.75], [3.65, 1.8], [3.2, 1.35]]
+const twice = [3.72, 1.28, 3.25, 1.75]
+
 export function wind(glyphs: Glyph[], size: number): Strand {
     const clear = 0.03 * size
 
@@ -50,18 +57,15 @@ export function wind(glyphs: Glyph[], size: number): Strand {
     // to 3 the bottom, 3 to 4 the left side)
     const turns: Turn[] = []
     const fronts = new Set<number>()
-    let low = false
     glyphs.forEach((g, i) => {
         const width = g.right - g.left
         const height = g.bottom - g.top
-        // (up from where it got to at the bottom, or down from the top; across
-        // the front of most, behind some, as it happened to go round)
-        const round = low ? [2.4, 0.65] : [0.35, 2.6]
-        low = !low
-        const inFront = jitter(i * 31) < 0.6
+        const pick = jitter(i * 31)
+        const round = width > 0.55 * size && pick < 0.3 ? twice : ways[Math.floor(jitter(i * 43) * ways.length)]
+        const inFront = pick < 0.75
         round.forEach((r, j) => {
-            if (inFront && j === 0) fronts.add(turns.length)
-            const t = r + (jitter(i * 7 + j) - 0.5) * 0.36
+            if (inFront && j % 2 === 0) fronts.add(turns.length)
+            const t = r + (jitter(i * 7 + j) - 0.5) * 0.3
             const side = Math.floor(t) % 4
             const f = t - Math.floor(t)
             const sides: Turn[] = [
