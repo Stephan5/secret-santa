@@ -2,25 +2,27 @@ import {useId, useLayoutEffect, useRef, useState} from 'react'
 import {wind, type Bulb, type Glyph} from '../lights.ts'
 
 // Christmas lights wound round the letters of a page's title (put in its
-// h1): a green wire wrapped round each letter (lights.ts), across the front
-// and back behind, looping where it turns round an edge, with a teardrop
-// bulb in a tinsel colour sticking out of each loop, drawn like the slip's
-// doodles: an outline over a wash of colour that doesn't quite line up. To
-// go behind, the letters are drawn again, exactly over themselves,
-// cranberry shadow and all, between the back of the wire and the front.
-// (The h1's own text is what's read and laid out; this is only drawn,
-// measured from it again whenever it changes size. Styled in styles.css.)
+// h1): a dark green wire wrapped round them (lights.ts), across the front
+// and back behind, with bulbs along it that look lit: glass with a hot white
+// core going to its colour, a shine on it, a green socket, and their light
+// spilling round them. To go behind, the letters are drawn again, exactly
+// over themselves, cranberry shadow and all, between the back of the wire
+// and the front. (The h1's own text is what's read and laid out; this is
+// only drawn, measured from it again whenever it changes size. Styled in
+// styles.css.)
 type Word = {text: string, x: number, y: number}
 type Layout = {words: Word[], lines: Glyph[][], size: number, width: number, height: number}
 
 const colours = ['var(--tinsel-red)', 'var(--tinsel-green)', 'var(--tinsel-gold)', 'var(--tinsel-ice)', 'var(--tinsel-violet)']
-// (a bulb, from its cap down: a teardrop, widest near the top, 170 to the em)
-const teardrop = 'M0 5C-9 6-10 18 0 31 10 18 9 6 0 5Z'
+// (a bulb, from its socket down to its tip: glass widest near the socket,
+// 150 to the em, and its middle, where its light comes from)
+const glass = 'M-4 6C-10 9-11 20 0 33C11 20 10 9 4 6Z'
+const middle = 17
 
 export function Lights() {
     const svg = useRef<SVGSVGElement>(null)
     const [layout, setLayout] = useState<Layout>({words: [], lines: [], size: 0, width: 0, height: 0})
-    const glow = useId()
+    const id = useId()
 
     useLayoutEffect(() => {
         const title = svg.current!.parentElement!
@@ -40,29 +42,49 @@ export function Lights() {
     const strands = lines.map(line => wind(line, size))
     const letters = words.map(({text, x, y}, i) => <text key={i} x={x} y={y}>{text}</text>)
     const bulbs = strands.flatMap(s => s.bulbs)
+    // (no smaller than on a 40px title, or on a phone they're only specks)
+    const scale = Math.max(size, 40) / 150
     const bulb = ({x, y, angle}: Bulb, i: number) => (
-        <g key={i} transform={`translate(${x} ${y}) rotate(${angle - 90}) scale(${size / 170})`} style={{fill: colours[i % colours.length]}}>
-            <path className="lights-wash" d={teardrop} transform="translate(3 2)" />
-            <path className="lights-bulb" d={teardrop} />
-            <rect className="lights-cap" x="-3.5" y="-1" width="7" height="7" rx="1.5" />
+        <g key={i} transform={`translate(${x} ${y}) rotate(${angle - 90}) scale(${scale})`}>
+            <path d={glass} fill={`url(#${id}-glass-${i % colours.length})`} />
+            <ellipse className="lights-shine" cx="-3.5" cy="14" rx="1.5" ry="4.5" transform="rotate(12 -3.5 14)" />
+            <rect className="lights-socket" x="-4.5" y="-2" width="9" height="9" rx="2" />
         </g>
     )
+    // (its light, round the middle of it)
+    const halo = ({x, y, angle}: Bulb, i: number) => {
+        const a = angle * Math.PI / 180
+        return <circle key={i} cx={x + Math.cos(a) * middle * scale} cy={y + Math.sin(a) * middle * scale} r={size * 0.24} fill={`url(#${id}-halo-${i % colours.length})`} />
+    }
+    const fronts = strands.flatMap(s => s.front).map((d, i) => <path key={i} d={d} />)
     return (
         <svg ref={svg} className="lights" width={width} height={height} aria-hidden="true">
             <defs>
-                <filter id={glow} x="-50%" y="-50%" width="200%" height="200%">
-                    <feGaussianBlur stdDeviation={size / 40} result="blur" />
-                    <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-                </filter>
+                {colours.map((colour, n) => (
+                    <g key={n}>
+                        <radialGradient id={`${id}-glass-${n}`} cx="0.45" cy="0.55" r="0.65">
+                            <stop offset="0" style={{stopColor: '#fff'}} />
+                            <stop offset="0.3" style={{stopColor: `color-mix(in srgb, ${colour} 50%, #fff)`}} />
+                            <stop offset="0.75" style={{stopColor: colour}} />
+                            <stop offset="1" style={{stopColor: `color-mix(in srgb, ${colour} 70%, #000)`}} />
+                        </radialGradient>
+                        <radialGradient id={`${id}-halo-${n}`}>
+                            <stop offset="0" style={{stopColor: colour, stopOpacity: 0.35}} />
+                            <stop offset="1" style={{stopColor: colour, stopOpacity: 0}} />
+                        </radialGradient>
+                    </g>
+                ))}
             </defs>
             {size > 0 && (
                 <>
                     <g className="lights-wire lights-back">{strands.flatMap(s => s.back).map((d, i) => <path key={i} d={d} />)}</g>
-                    <g filter={`url(#${glow})`}>{bulbs.map((b, i) => b.behind && bulb(b, i))}</g>
+                    <g>{bulbs.map((b, i) => b.behind && bulb(b, i))}</g>
                     <g className="lights-shadow">{letters}</g>
                     <g className="lights-letters">{letters}</g>
-                    <g className="lights-wire">{strands.flatMap(s => s.front).map((d, i) => <path key={i} d={d} />)}</g>
-                    <g filter={`url(#${glow})`}>{bulbs.map((b, i) => !b.behind && bulb(b, i))}</g>
+                    <g className="lights-halo">{bulbs.map(halo)}</g>
+                    <g className="lights-wire">{fronts}</g>
+                    <g className="lights-wire lights-twist">{fronts}</g>
+                    <g>{bulbs.map((b, i) => !b.behind && bulb(b, i))}</g>
                 </>
             )}
         </svg>

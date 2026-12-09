@@ -1,14 +1,14 @@
 // A string of Christmas lights wound round the letters of a line of a
-// title, as if by hand. It goes round each letter's ink from edge to edge:
-// pulled tight down across the front of one, from its top to its bottom
-// (slanting, never across the middle, where it would strike it through),
-// then up behind the next, and so on, the front of every other letter left
-// clear, so the title can still be read. Where it turns at an edge it runs
-// along it, just outside, as wire wrapped round something does. Small bulbs
-// hang off it all along, close together, sticking out from the letter at
-// all sorts of angles: in front, or behind, peeking out round the edges;
-// never over the face of a letter (in degrees: 90 points down). Never quite
-// the same twice along a line, but the same each time it's drawn.
+// title, as if by hand. It goes round each letter's ink from edge to edge,
+// slanting across it from top to bottom, round behind, and up across the
+// next from bottom to top (never across the middle, where it would strike
+// it through): across the front of most, behind some, as it happened to go
+// round. Where it turns at an edge it runs along it, just outside, as wire
+// wrapped round something does. Small bulbs hang off it all along, close
+// together, sticking out from the letter at all sorts of angles: in front,
+// or behind, peeking out round the edges; never over the face of a letter,
+// so it can be read (in degrees: 90 points down). Never quite the same
+// twice along a line, but the same each time it's drawn.
 // Sizes are in pixels, from the title's font size.
 
 // A letter's ink: its left, right, top and bottom.
@@ -50,13 +50,18 @@ export function wind(glyphs: Glyph[], size: number): Strand {
     // to 3 the bottom, 3 to 4 the left side)
     const turns: Turn[] = []
     const fronts = new Set<number>()
+    let low = false
     glyphs.forEach((g, i) => {
         const width = g.right - g.left
         const height = g.bottom - g.top
-        const round = i % 2 ? [2.8, 0.8] : [0.2, 2.2]
+        // (up from where it got to at the bottom, or down from the top; across
+        // the front of most, behind some, as it happened to go round)
+        const round = low ? [2.4, 0.65] : [0.35, 2.6]
+        low = !low
+        const inFront = jitter(i * 31) < 0.6
         round.forEach((r, j) => {
-            if (i % 2 === 0 && j === 0) fronts.add(turns.length)
-            const t = r + (jitter(i * 7 + j) - 0.5) * 0.24
+            if (inFront && j === 0) fronts.add(turns.length)
+            const t = r + (jitter(i * 7 + j) - 0.5) * 0.36
             const side = Math.floor(t) % 4
             const f = t - Math.floor(t)
             const sides: Turn[] = [

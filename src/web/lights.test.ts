@@ -20,25 +20,24 @@ describe('lights wound round the letters of a title', () => {
         p.x >= g.left - 4 && p.x <= g.right + 4 && p.y >= g.top - 4 && p.y <= g.bottom + 4 &&
         (p.x < g.left || p.x > g.right || p.y < g.top || p.y > g.bottom)
 
-    it('crosses the front of every other letter, edge to edge, top to bottom', () => {
-        const {front} = wind(glyphs, size)
-        assert.equal(front.length, 2)
-        front.forEach((path, i) => {
-            const g = glyphs[i * 2]
+    it('crosses the front of letters edge to edge, top to bottom or bottom to top, and goes behind the rest', () => {
+        const {front, back} = wind(glyphs, size)
+        assert.ok(front.length > 0)
+        assert.equal(front.length + back.length, glyphs.length * 2 - 1)
+        for (const path of front) {
             const [from, to] = ends(path)
-            assert.ok(onEdge(from, g) && onEdge(to, g), path)
-            assert.ok(from.y < g.top && to.y > g.bottom, path)
-        })
+            const g = glyphs.find(g => onEdge(from, g) && onEdge(to, g))
+            assert.ok(g, path)
+            assert.ok(Math.min(from.y, to.y) < g.top && Math.max(from.y, to.y) > g.bottom, path)
+        }
     })
 
-    it('goes behind the rest, one unbroken wire', () => {
+    it('is one unbroken wire, down one letter and up the next', () => {
         const {front, back} = wind(glyphs, size)
-        assert.equal(back.length, 3)
-        const passes = [front[0], ...back, front[1]]
-        for (let i = 1; i < passes.length; i++) assert.deepEqual(ends(passes[i])[0], ends(passes[i - 1])[1])
-        // (up behind the middle letter, from its bottom to its top)
-        const [from, to] = ends(back[1])
-        assert.ok(from.y > glyphs[1].bottom && to.y < glyphs[1].top)
+        const passes = [...front, ...back].map(ends)
+        // (every end but the first and last meets another)
+        const meets = passes.flat().filter(p => passes.flat().filter(q => q.x === p.x && q.y === p.y).length === 2)
+        assert.equal(meets.length, passes.length * 2 - 2)
     })
 
     it('has small bulbs close together along it, in front and behind', () => {
