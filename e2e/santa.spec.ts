@@ -336,7 +336,7 @@ test("everyone sees the draw's budget, day and message, and who had whom from th
     // Moving the day moves when they're shown
     await details.getByLabel('Presents on').fill('2099-12-23')
     await details.getByRole('button', {name: 'Save details'}).click()
-    await expect(details.getByRole('button', {name: 'Save details'})).toHaveCount(0)
+    await expect(details.getByRole('button', {name: 'Save details'})).toBeDisabled()
     await expect(whoHadWhom).toHaveValue('after')
     await expect(details.getByText(/from Thursday,? (24 December|December 24),? 2099/)).toBeVisible()
     expect(errors).toEqual([])
