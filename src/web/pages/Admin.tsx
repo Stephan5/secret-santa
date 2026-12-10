@@ -665,11 +665,10 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                 </form>
             )}
             {/* (keyed on what its form holds, so it starts afresh when that changes underneath it) */}
-            {/* (the latest in full, and any not drawn yet, still to do; the
-                 ones before folded up) */}
+            {/* (the latest in full, the ones before it folded up) */}
             {group.draws.map((draw, i) => (
                 <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw}
-                    removal={removals.find(r => r.drawId === draw.id) ?? null} onRemoved={removal => onRemoved([removal])} folded={i > 0 && draw.status !== 'pending'} />
+                    removal={removals.find(r => r.drawId === draw.id) ?? null} onRemoved={removal => onRemoved([removal])} folded={i > 0} />
             ))}
         </section>
     )
