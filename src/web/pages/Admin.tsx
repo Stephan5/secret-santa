@@ -102,7 +102,7 @@ function useAction(setGroup: (group: Group) => void, signedOut: () => void) {
 type SectionProps = {group: Group, setGroup: (group: Group) => void, client: AdminApi, signedOut: () => void}
 
 // The organiser's page's sections: where each is in the address, and its name
-const sections = [['draws', 'Draws'], ['people', 'Names in the hat'], ['rules', 'Rules'], ['settings', 'This Secret Santa']] as const
+const sections = [['draws', 'Draws'], ['people', 'People'], ['rules', 'Rules'], ['settings', 'Name & organiser']] as const
 type Section = typeof sections[number][0]
 
 function Organiser(props: SectionProps) {
@@ -163,7 +163,7 @@ function Organiser(props: SectionProps) {
                         // (its name and who's organising, each changed in its row)
                         <section className="card stack">
                             <Snowdrift ledge="settings" />
-                            <h2>This Secret Santa</h2>
+                            <h2>Name &amp; organiser</h2>
                             <ul className="people settings">
                                 <GroupName {...props} />
                                 <OrganisedBy {...props} />
@@ -312,25 +312,25 @@ function OrganisedBy({group, setGroup, client, signedOut}: SectionProps) {
     }
     return (
         <li>
-            <form className="inline-form setting-form" onSubmit={async event => {
+            <form className="row-edit" onSubmit={async event => {
                 event.preventDefault()
                 if (await act(() => client.setOrganiser(chosen))) setChoosing(false)
             }}>
-                <label className="field">
+                <label className="setting">
                     <span className="hint">
                         {organiser
-                            ? "Who's organising now? They'll need the password."
+                            ? 'Organiser'
                             : "Who's organising? Everyone will see it, so they know who to ask."}
                     </span>
-                    <span className="inline-form">
-                        <select value={chosen} onChange={e => setChosen(e.target.value)} required aria-label="Organiser">
-                            <option value="">Choose…</option>
-                            {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
-                        <button type="submit" className="button button-primary" disabled={busy || !chosen}>Save</button>
-                        {organiser && <button type="button" className="button" onClick={() => setChoosing(false)}>Cancel</button>}
-                    </span>
+                    <select className="row-input" value={chosen} onChange={e => setChosen(e.target.value)} required aria-label="Organiser">
+                        <option value="">Choose…</option>
+                        {active.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
                 </label>
+                <span className="actions">
+                    <button type="submit" className="key" disabled={busy || !chosen}>Save</button>
+                    {organiser && <button type="button" className="key" onClick={() => setChoosing(false)}>Cancel</button>}
+                </span>
                 <ErrorNote message={error} />
             </form>
         </li>
@@ -359,13 +359,18 @@ function GroupName({group, setGroup, client, signedOut}: SectionProps) {
     }
     return (
         <li>
-            <form className="inline-form setting-form" onSubmit={async event => {
+            <form className="row-edit" onSubmit={async event => {
                 event.preventDefault()
                 if (await act(() => client.rename(name))) setEditing(false)
             }}>
-                <input value={name} onChange={e => setName(e.target.value)} maxLength={limits.groupName} required aria-label="Name" autoFocus />
-                <button type="submit" className="button button-primary" disabled={busy}>Save</button>
-                <button type="button" className="button" onClick={() => setEditing(false)}>Cancel</button>
+                <label className="setting">
+                    <span className="hint">Name</span>
+                    <input className="row-input" value={name} onChange={e => setName(e.target.value)} maxLength={limits.groupName} required autoFocus />
+                </label>
+                <span className="actions">
+                    <button type="submit" className="key" disabled={busy}>Save</button>
+                    <button type="button" className="key" onClick={() => setEditing(false)}>Cancel</button>
+                </span>
                 <ErrorNote message={error} />
             </form>
         </li>
@@ -430,20 +435,22 @@ function People({group, setGroup, client, signedOut, onRemoved}: SectionProps & 
     return (
         <section className="card stack">
             <Snowdrift ledge="names" />
-            <h2>Names in the hat</h2>
+            <h2>People</h2>
             {active.length === 0 && <p className="muted">Nobody yet.</p>}
             <ul className="people">
                 {active.map(person => (
                     <li key={person.id}>
                         {renaming?.id === person.id ? (
-                            <form className="inline-form" onSubmit={async event => {
+                            <form className="row-edit" onSubmit={async event => {
                                 event.preventDefault()
                                 if (await act(() => client.updatePerson(person.id, {name: renaming.name}))) setRenaming(null)
                             }}>
-                                <input value={renaming.name} onChange={e => setRenaming({id: person.id, name: e.target.value})}
+                                <input className="row-input" value={renaming.name} onChange={e => setRenaming({id: person.id, name: e.target.value})}
                                     maxLength={limits.personName} required aria-label={`New name for ${person.name}`} autoFocus />
-                                <button type="submit" className="button button-small" disabled={busy}>Save</button>
-                                <button type="button" className="button button-small" onClick={() => setRenaming(null)}>Cancel</button>
+                                <span className="actions">
+                                    <button type="submit" className="key" disabled={busy}>Save</button>
+                                    <button type="button" className="key" onClick={() => setRenaming(null)}>Cancel</button>
+                                </span>
                             </form>
                         ) : (
                             <>
@@ -863,7 +870,8 @@ function DrawDetailsForm({draw, client, act, busy}: {draw: Draw, client: AdminAp
             void act(() => client.updateDraw(draw.id, fromForm(form)))
         }}>
             <DetailsFields value={form} onChange={setForm} giftsEach={draw.giftsEach} disabled={busy} />
-            {changed && <button type="submit" className="button" disabled={busy}>Save details</button>}
+            {/* (there all along, not appearing as it's changed, so nothing moves) */}
+            <button type="submit" className="button" disabled={busy || !changed}>Save details</button>
             {!changed && draw.results && <p className="hint">Everyone can see the full draw results now.</p>}
         </form>
     )
@@ -909,15 +917,14 @@ function DrawCard({group, setGroup, client, signedOut, draw, removal, onRemoved,
                 <>
                     <Participants people={choosable} chosen={chosen} onChange={setChosen} disabled={busy} />
                     <GiftsEach value={giftsEach} onChange={setGiftsEach} people={chosen.size} disabled={busy} />
-                    {changed && (
-                        <button type="button" className="button" disabled={busy || chosen.size < 2 || giftsEach >= chosen.size}
-                            onClick={() => act(() => client.updateDraw(draw.id, {
-                                participantIds: participantsChanged ? [...chosen] : undefined,
-                                giftsEach: giftsChanged ? giftsEach : undefined,
-                            }))}>
-                            Save changes
-                        </button>
-                    )}
+                    {/* (there all along, so nothing moves as it's changed) */}
+                    <button type="button" className="button" disabled={busy || !changed || chosen.size < 2 || giftsEach >= chosen.size}
+                        onClick={() => act(() => client.updateDraw(draw.id, {
+                            participantIds: participantsChanged ? [...chosen] : undefined,
+                            giftsEach: giftsChanged ? giftsEach : undefined,
+                        }))}>
+                        Save changes
+                    </button>
                     <div className="row">
                         <button type="button" className="button button-primary" disabled={busy || changed}
                             onClick={() => act(() => client.runDraw(draw.id))}>Draw names</button>

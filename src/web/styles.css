@@ -777,16 +777,39 @@ select {
     font-size: 0.875rem;
 }
 
-.setting-form {
-    flex-basis: 100%;
+/* Changing something in a row: the box where its value was, as tall as
+   that was, and its keys where its keys were, so the row doesn't move */
+.row-edit {
+    display: contents;
 }
 
-/* (on a phone, the box on a line of its own, its buttons together under it) */
-@media (max-width: 30rem) {
-    .setting-form input,
-    .setting-form select {
-        flex-basis: 100%;
-    }
+.setting:has(.row-input) {
+    flex: 1 1 0;
+}
+
+.setting .person-name {
+    line-height: 1.75rem;
+}
+
+/* (under what it is, the width of the row) */
+.setting .row-input {
+    flex: none;
+    width: 100%;
+}
+
+input.row-input,
+select.row-input {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 1.75rem;
+    padding-block: 0;
+    padding-inline: 0.5rem;
+    border-radius: var(--radius-key);
+}
+
+select.row-input {
+    padding-right: 2rem;
+    background-position: right 0.625rem center, 0 0;
 }
 
 .person-label {

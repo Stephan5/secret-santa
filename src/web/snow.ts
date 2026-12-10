@@ -486,11 +486,20 @@ export function startSnow(fall: HTMLCanvasElement, root: HTMLElement): () => voi
     if (reduced) draw()
     else frame = requestAnimationFrame(tick)
     addEventListener('resize', onResize)
+    // (a ledge put in the page found straight away, its snow on it from the
+    // first time it's seen, not popping in a moment later)
+    const added = new MutationObserver(records => {
+        if (!records.some(record => record.addedNodes.length || record.removedNodes.length)) return
+        findLedges()
+        if (reduced) draw()
+    })
+    added.observe(root, {childList: true, subtree: true})
 
     return () => {
         cancelAnimationFrame(frame)
         removeEventListener('resize', onResize)
         observer.disconnect()
+        added.disconnect()
     }
 }
 

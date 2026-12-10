@@ -33,7 +33,7 @@ test('an organiser sets up a Secret Santa, and everyone opens their name', async
     await expect(page.getByRole('textbox', {name: 'Link to send everyone'})).toHaveValue(groupUrl)
 
     // Another name, and a couple who shouldn't draw each other
-    await section(page, 'Names in the hat')
+    await section(page, 'People')
     await page.getByLabel('Name to add').fill('Gran')
     await page.getByRole('button', {name: 'Add', exact: true}).first().click()
     await expect(page.locator('.people').getByText('Gran', {exact: true})).toBeVisible()
@@ -266,7 +266,7 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     const draw = page.locator('.draw-card')
 
     // Left in this year's: out of the hat, still in the draw
-    await section(page, 'Names in the hat')
+    await section(page, 'People')
     await page.getByRole('button', {name: 'Take Gran out of the hat'}).click()
     const asking = page.getByRole('group', {name: 'Taking Gran out'})
     await expect(asking).toContainText('Gran is in the 2026 draw, and names have already been drawn.')
@@ -277,7 +277,7 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     await expect(draw.locator('.person-name', {hasText: 'Gran'})).toBeVisible()
 
     // Cancelled: nothing happens
-    await section(page, 'Names in the hat')
+    await section(page, 'People')
     await page.getByRole('button', {name: 'Take Tom out of the hat'}).click()
     await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Cancel'}).click()
     await expect(page.getByText('Taken out (1)')).toBeVisible()
@@ -316,7 +316,7 @@ test("everyone sees the draw's budget, day and message, and who had whom from th
     await details.getByLabel('Budget amount').fill('25')
     await details.getByLabel('Message for everyone').fill("At Gran's from 4.\nBring a hat.")
     await details.getByRole('button', {name: 'Save details'}).click()
-    await expect(details.getByRole('button', {name: 'Save details'})).toHaveCount(0)
+    await expect(details.getByRole('button', {name: 'Save details'})).toBeDisabled()
     await expect(whoHadWhom).toHaveValue('after')
 
     // Everyone sees them, before and after opening their name
@@ -394,19 +394,19 @@ test('everyone is told who is organising, who stays in the hat until they hand i
 
     // The organiser can't take themselves out of the hat…
     await signIn(page, group.id)
-    await section(page, 'This Secret Santa')
+    await section(page, 'Name & organiser')
     await expect(page.locator('.settings')).toContainText('OrganiserMum')
-    await section(page, 'Names in the hat')
+    await section(page, 'People')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toHaveCount(0)
     await expect(page.getByRole('button', {name: 'Take Dad out of the hat'})).toBeVisible()
 
     // …until someone else takes over
-    await section(page, 'This Secret Santa')
+    await section(page, 'Name & organiser')
     await page.getByRole('button', {name: 'Change organiser'}).click()
     await page.getByLabel('Organiser', {exact: true}).selectOption({label: 'Dad'})
     await page.locator('.settings').getByRole('button', {name: 'Save'}).click()
     await expect(page.locator('.settings')).toContainText('OrganiserDad')
-    await section(page, 'Names in the hat')
+    await section(page, 'People')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toBeVisible()
     // (still signed in, in this tab, they're told to do it themselves…)
     await page.goto(`/g/${group.id}`)
