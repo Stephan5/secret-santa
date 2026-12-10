@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react'
-import {Lights} from '../components/Lights.tsx'
 import {currencies, type Currency, type Draw, type DrawDetails, type Group, type Person, type Rules} from '../../shared/api.ts'
 import {limits} from '../../shared/limits.ts'
 import {adminApi, adminSession, api, ApiFailure, type AdminApi} from '../api.ts'
@@ -63,7 +62,7 @@ function SignIn({group, onSignedIn}: {group: Group, onSignedIn: (token: string) 
 
     return (
         <Page title={group.name}>
-            <h1>{group.name}<Lights /></h1>
+            <h1>{group.name}</h1>
             <form className="card stack" onSubmit={submit}>
                 <Snowdrift ledge="sign-in" />
                 <label className="field">
@@ -120,7 +119,7 @@ function Organiser(props: SectionProps) {
         <Page title={`${group.name}`} wide>
             <header className="group-head">
                 <p className="eyebrow">Organiser</p>
-                <h1>{group.name}<Lights /></h1>
+                <h1>{group.name}</h1>
             </header>
 
             <section className="card stack">

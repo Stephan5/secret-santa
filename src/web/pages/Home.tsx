@@ -1,5 +1,4 @@
 import {Page} from '../components/Page.tsx'
-import {Lights} from '../components/Lights.tsx'
 import {paths} from '../router.ts'
 import {Link} from '../components/Link.tsx'
 
@@ -7,7 +6,7 @@ export function Home() {
     return (
         <Page>
             <section className="hero">
-                <h1>Secret Santa,<br/>sorted<Lights /></h1>
+                <h1>Secret Santa,<br/>sorted</h1>
                 <p className="lede">
                     Put everyone's names in, draw them all at once, and send one link. Everyone finds out
                     who they're buying for on their own phone, and it stays secret.
@@ -53,7 +52,7 @@ function StepKey({n}: {n: number}) {
 export function NotFound({message = "There's nothing here."}: { message?: string }) {
     return (
         <Page title="Not found">
-            <h1>Nothing here<Lights /></h1>
+            <h1>Nothing here</h1>
             <p className="lede">{message}</p>
             <p>Check the link you were sent, or <Link href={paths.create}>start a Secret Santa</Link> of your own.</p>
         </Page>
