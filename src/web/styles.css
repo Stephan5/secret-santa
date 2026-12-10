@@ -241,8 +241,8 @@ a {
 }
 
 /* A link in text, underlined: the line drawn as a background, not with
-   text-decoration, which Safari draws well below the text, under the
-   frost's text-shadow (Page.css). */
+   text-decoration, a copy of which Safari leaves on the footer's snow
+   when the link's hovered (under the frost's text-shadow, Page.css). */
 a:not([class]),
 .link-button {
     --underline: color-mix(in srgb, currentColor 45%, transparent);
