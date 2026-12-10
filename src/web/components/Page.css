@@ -129,7 +129,7 @@ main.column {
 }
 
 /* As on blakeslee.uk: small, in the footer's colour, the name linked
-   home, set apart by its underline. */
+   home. */
 .copyright {
     font-size: 0.8rem;
 }
