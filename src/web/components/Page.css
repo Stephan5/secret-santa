@@ -136,12 +136,6 @@ main.column {
 
 .copyright a {
     color: inherit;
-    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-    transition: text-decoration-color 0.2s;
-}
-
-.copyright a:hover {
-    text-decoration-color: currentColor;
 }
 
 .wordmark {

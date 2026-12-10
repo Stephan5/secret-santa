@@ -238,12 +238,21 @@ p {
 
 a {
     color: var(--ink);
-    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-    text-underline-offset: 0.2em;
 }
 
-a:hover {
-    text-decoration-color: currentColor;
+/* A link in text, underlined: the line drawn as a background, not with
+   text-decoration, which Safari draws well below the text, under the
+   frost's text-shadow (Page.css). */
+a:not([class]),
+.link-button {
+    --underline: color-mix(in srgb, currentColor 45%, transparent);
+    text-decoration: none;
+    background: linear-gradient(var(--underline) 0 0) 0 100% / 100% 1px no-repeat;
+}
+
+a:not([class]):hover,
+.link-button:hover:not(:disabled) {
+    --underline: currentColor;
 }
 
 :focus-visible {
@@ -548,18 +557,10 @@ select {
 
 .link-button {
     font: inherit;
-    background: none;
     border: 0;
     padding: 0;
     color: var(--ink);
-    text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-    text-underline-offset: 0.2em;
     cursor: pointer;
-}
-
-.link-button:hover:not(:disabled) {
-    text-decoration-color: currentColor;
 }
 
 .link-button:disabled {
