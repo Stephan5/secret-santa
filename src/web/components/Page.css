@@ -478,6 +478,12 @@ details[open] summary {
     font-size: 1.35rem;
 }
 
+/* (an earlier draw, folded: its name, then when it was drawn) */
+.draw-summary h3 {
+    display: inline;
+    margin-right: 0.5rem;
+}
+
 /* Frost: text on the sky has a soft halo of the sky round its letters, so
    the snow fades out as it passes close behind them. (Not on what has a
    background of its own: buttons, keys, the paper.) */

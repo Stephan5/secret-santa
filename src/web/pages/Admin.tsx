@@ -665,9 +665,10 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                 </form>
             )}
             {/* (keyed on what its form holds, so it starts afresh when that changes underneath it) */}
-            {group.draws.map(draw => (
+            {/* (the latest in full, the ones before it folded up) */}
+            {group.draws.map((draw, i) => (
                 <DrawCard key={`${draw.id} ${draw.status} ${draw.participantIds.join()} ${draw.giftsEach} ${draw.resultsVisibleFrom}`} {...props} draw={draw}
-                    removal={removals.find(r => r.drawId === draw.id) ?? null} onRemoved={removal => onRemoved([removal])} />
+                    removal={removals.find(r => r.drawId === draw.id) ?? null} onRemoved={removal => onRemoved([removal])} folded={i > 0} />
             ))}
         </section>
     )
@@ -847,7 +848,7 @@ function DrawDetailsForm({draw, client, act, busy}: {draw: Draw, client: AdminAp
 
 type Removal = {drawId: string, name: string, warning: string | null}
 
-function DrawCard({group, setGroup, client, signedOut, draw, removal, onRemoved}: SectionProps & {draw: Draw, removal: Removal | null, onRemoved: (removal: Removal) => void}) {
+function DrawCard({group, setGroup, client, signedOut, draw, removal, onRemoved, folded}: SectionProps & {draw: Draw, removal: Removal | null, onRemoved: (removal: Removal) => void, folded: boolean}) {
     const {act, busy, error} = useAction(setGroup, signedOut)
     const [chosen, setChosen] = useState(() => new Set(draw.participantIds))
     const [giftsEach, setGiftsEach] = useState(draw.giftsEach)
@@ -874,16 +875,13 @@ function DrawCard({group, setGroup, client, signedOut, draw, removal, onRemoved}
         })
     }
 
-    return (
-        <article className="card stack draw-card">
-            <Snowdrift ledge={`draw-${draw.id}`} />
-            <header className="title-row">
-                <h3>{draw.name}</h3>
-                <span className={pending ? 'badge' : 'badge badge-drawn'}>
-                    {pending ? 'Not drawn yet' : `Drawn ${formatDay(draw.drawnAt!)}`}
-                </span>
-            </header>
-
+    const badge = (
+        <span className={pending ? 'badge' : 'badge badge-drawn'}>
+            {pending ? 'Not drawn yet' : `Drawn ${formatDay(draw.drawnAt!)}`}
+        </span>
+    )
+    const body = (
+        <>
             {pending ? (
                 <>
                     <Participants people={choosable} chosen={chosen} onChange={setChosen} disabled={busy} />
@@ -969,6 +967,23 @@ function DrawCard({group, setGroup, client, signedOut, draw, removal, onRemoved}
 
             <DrawDetailsForm key={JSON.stringify([draw.budget, draw.giftDay, draw.message, draw.resultsVisibleFrom])} draw={draw} client={client} act={act} busy={busy} />
             <ErrorNote message={error} />
+        </>
+    )
+    return (
+        <article className="card stack draw-card">
+            <Snowdrift ledge={`draw-${draw.id}`} />
+            {folded ? (
+                // (an earlier draw: its name and when, opened to see the rest)
+                <details>
+                    <summary className="draw-summary"><h3>{draw.name}</h3> {badge}</summary>
+                    <div className="stack">{body}</div>
+                </details>
+            ) : (
+                <>
+                    <header className="title-row"><h3>{draw.name}</h3>{badge}</header>
+                    {body}
+                </>
+            )}
         </article>
     )
 }
