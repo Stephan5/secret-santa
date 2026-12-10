@@ -46,7 +46,12 @@ export async function signIn(page: Page, groupId: string) {
     await page.goto(`/g/${groupId}/admin`)
     await page.getByLabel('Organiser password').fill(password)
     await page.getByRole('button', {name: 'Sign in'}).click()
-    await expect(page.getByRole('heading', {name: 'Names in the hat'})).toBeVisible()
+    await expect(page.getByRole('heading', {name: 'Draws'})).toBeVisible()
+}
+
+// Goes to a section of the organiser's page, from the list of them.
+export async function section(page: Page, name: string) {
+    await page.getByRole('navigation', {name: 'Sections'}).getByRole('link', {name, exact: true}).click()
 }
 
 // Opens a name in a browser of its own: another person's phone.

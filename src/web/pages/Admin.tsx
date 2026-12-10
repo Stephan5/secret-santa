@@ -101,6 +101,10 @@ function useAction(setGroup: (group: Group) => void, signedOut: () => void) {
 
 type SectionProps = {group: Group, setGroup: (group: Group) => void, client: AdminApi, signedOut: () => void}
 
+// The organiser's page's sections: where each is in the address, and its name
+const sections = [['draws', 'Draws'], ['people', 'Names in the hat'], ['rules', 'Rules'], ['settings', 'This Secret Santa']] as const
+type Section = typeof sections[number][0]
+
 function Organiser(props: SectionProps) {
     const {group, client, signedOut} = props
     const link = `${location.origin}${paths.group(group.id)}`
@@ -108,6 +112,12 @@ function Organiser(props: SectionProps) {
     // the draw itself, to say on the draw what to do next (here, not in the
     // draw's card, which starts afresh when who's in it changes)
     const [removals, setRemovals] = useState<Removal[]>([])
+    // Which section's showing: kept in the address, to come back to
+    const [open, setOpen] = useState<Section>(() => sections.find(([id]) => `#${id}` === location.hash)?.[0] ?? 'draws')
+    function choose(id: Section) {
+        setOpen(id)
+        history.replaceState(history.state, '', `#${id}`)
+    }
 
     async function signOut() {
         await client.signOut().catch(() => {})
@@ -132,22 +142,35 @@ function Organiser(props: SectionProps) {
                 <ShareMessage key={group.draws.at(0)?.id ?? 'none'} group={group} link={link} />
             </section>
 
-            {/* (the names and rules on one side and the draws on the other, where there's room) */}
+            {/* (a list of its sections down the side, as on GitHub's settings,
+                 or across the top where there isn't room, and the one chosen) */}
             <div className="admin-panels">
-                <div className="admin-setup">
-                    {/* (its name and who's organising, each changed in its row) */}
-                    <section className="card stack">
-                        <Snowdrift ledge="settings" />
-                        <h2>This Secret Santa</h2>
-                        <ul className="people settings">
-                            <GroupName {...props} />
-                            <OrganisedBy {...props} />
-                        </ul>
-                    </section>
-                    <People {...props} onRemoved={setRemovals} />
-                    <RulesSection {...props} />
+                <nav className="admin-nav" aria-label="Sections">
+                    <ul>
+                        {sections.map(([id, name]) => (
+                            <li key={id}>
+                                <a href={`#${id}`} className="admin-nav-item" aria-current={id === open ? 'page' : undefined}
+                                    onClick={event => { event.preventDefault(); choose(id) }}>{name}</a>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+                <div className="admin-section">
+                    {open === 'draws' && <Draws {...props} removals={removals} onRemoved={setRemovals} />}
+                    {open === 'people' && <People {...props} onRemoved={setRemovals} />}
+                    {open === 'rules' && <RulesSection {...props} />}
+                    {open === 'settings' && (
+                        // (its name and who's organising, each changed in its row)
+                        <section className="card stack">
+                            <Snowdrift ledge="settings" />
+                            <h2>This Secret Santa</h2>
+                            <ul className="people settings">
+                                <GroupName {...props} />
+                                <OrganisedBy {...props} />
+                            </ul>
+                        </section>
+                    )}
                 </div>
-                <Draws {...props} removals={removals} onRemoved={setRemovals} />
             </div>
 
             <p className="organiser-link">

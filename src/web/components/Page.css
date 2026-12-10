@@ -105,11 +105,40 @@ main.column {
 
 /* The organiser's page: under the link, the names and rules and the
    draws, one after the other, or side by side where there's room */
-.admin-panels,
-.admin-setup {
+.admin-panels {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
+}
+
+/* (its sections: across the top, or down the side where there's room) */
+.admin-nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.admin-nav-item {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    text-decoration: none;
+}
+
+.admin-nav-item:hover {
+    color: var(--ink);
+    background: var(--line);
+}
+
+.admin-nav-item[aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+    background: var(--line-strong);
+    box-shadow: inset 3px 0 0 var(--tinsel-red);
 }
 
 @media (min-width: 64rem) {
@@ -123,8 +152,17 @@ main.column {
 
     .admin-panels {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-columns: 14rem minmax(0, 1fr);
         align-items: start;
+    }
+
+    .admin-nav {
+        position: sticky;
+        top: 1.5rem;
+    }
+
+    .admin-nav ul {
+        flex-direction: column;
     }
 }
 

@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test'
-import {makeDrawnGroup, makeGroup, openName, signIn, trackErrors} from './helpers.ts'
+import {makeDrawnGroup, makeGroup, openName, section, signIn, trackErrors} from './helpers.ts'
 
 test('while the names are still to be drawn, everyone is asked whether they have another lot to sort', async ({page, request}) => {
     const made = await makeGroup(request, ['Mum', 'Dad'])
@@ -33,15 +33,18 @@ test('an organiser sets up a Secret Santa, and everyone opens their name', async
     await expect(page.getByRole('textbox', {name: 'Link to send everyone'})).toHaveValue(groupUrl)
 
     // Another name, and a couple who shouldn't draw each other
+    await section(page, 'Names in the hat')
     await page.getByLabel('Name to add').fill('Gran')
     await page.getByRole('button', {name: 'Add', exact: true}).first().click()
     await expect(page.locator('.people').getByText('Gran', {exact: true})).toBeVisible()
+    await section(page, 'Rules')
     await page.getByLabel('First person').selectOption({label: 'Mum'})
     await page.getByLabel('Second person').selectOption({label: 'Dad'})
     await page.locator('.pair-form').getByRole('button', {name: 'Add'}).click()
     await expect(page.getByText('Mum & Dad')).toBeVisible()
 
     // Draw
+    await section(page, 'Draws')
     await expect(page.getByLabel('Name', {exact: true})).toHaveValue(String(new Date().getFullYear()))
     await page.getByRole('button', {name: 'Draw names'}).click()
     await expect(page.getByText(/^Drawn /)).toBeVisible()
@@ -263,15 +266,18 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     const draw = page.locator('.draw-card')
 
     // Left in this year's: out of the hat, still in the draw
+    await section(page, 'Names in the hat')
     await page.getByRole('button', {name: 'Take Gran out of the hat'}).click()
     const asking = page.getByRole('group', {name: 'Taking Gran out'})
     await expect(asking).toContainText('Gran is in the 2026 draw, and names have already been drawn.')
     await asking.getByRole('button', {name: 'Just going forward'}).click()
     await expect(asking).toHaveCount(0)
     await expect(page.getByText('Taken out (1)')).toBeVisible()
+    await section(page, 'Draws')
     await expect(draw.locator('.person-name', {hasText: 'Gran'})).toBeVisible()
 
     // Cancelled: nothing happens
+    await section(page, 'Names in the hat')
     await page.getByRole('button', {name: 'Take Tom out of the hat'}).click()
     await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Cancel'}).click()
     await expect(page.getByText('Taken out (1)')).toBeVisible()
@@ -280,6 +286,7 @@ test('taking someone out of the hat offers to take them out of a draw that has b
     await page.getByRole('button', {name: 'Take Tom out of the hat'}).click()
     await page.getByRole('group', {name: 'Taking Tom out'}).getByRole('button', {name: 'Remove from both'}).click()
     await expect(page.getByText('Taken out (2)')).toBeVisible()
+    await section(page, 'Draws')
     await expect(draw.locator('.person-name', {hasText: 'Tom'})).toHaveCount(0)
     await expect(draw.getByText("Tom's out. Ask everyone who's already opened theirs to look again")).toBeVisible()
     await expect(draw.getByText('1 of 4 people have opened theirs.')).toBeVisible()
@@ -387,15 +394,19 @@ test('everyone is told who is organising, who stays in the hat until they hand i
 
     // The organiser can't take themselves out of the hat…
     await signIn(page, group.id)
+    await section(page, 'This Secret Santa')
     await expect(page.locator('.settings')).toContainText('OrganiserMum')
+    await section(page, 'Names in the hat')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toHaveCount(0)
     await expect(page.getByRole('button', {name: 'Take Dad out of the hat'})).toBeVisible()
 
     // …until someone else takes over
+    await section(page, 'This Secret Santa')
     await page.getByRole('button', {name: 'Change organiser'}).click()
     await page.getByLabel('Organiser', {exact: true}).selectOption({label: 'Dad'})
     await page.locator('.settings').getByRole('button', {name: 'Save'}).click()
     await expect(page.locator('.settings')).toContainText('OrganiserDad')
+    await section(page, 'Names in the hat')
     await expect(page.getByRole('button', {name: 'Take Mum out of the hat'})).toBeVisible()
     // (still signed in, in this tab, they're told to do it themselves…)
     await page.goto(`/g/${group.id}`)
