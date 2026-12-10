@@ -779,7 +779,7 @@ select {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem 0.5rem;
+    gap: 0.25rem 0.75rem;
     /* (as narrow as the name, or the badge, gets, but not breaking the name
        mid-word to make room) */
     min-width: min-content;

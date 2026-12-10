@@ -43,7 +43,6 @@ test('an organiser sets up a Secret Santa, and everyone opens their name', async
 
     // Draw
     await expect(page.getByLabel('Name', {exact: true})).toHaveValue(String(new Date().getFullYear()))
-    await page.getByRole('button', {name: 'Create draw'}).click()
     await page.getByRole('button', {name: 'Draw names'}).click()
     await expect(page.getByText(/^Drawn /)).toBeVisible()
     await expect(page.getByText('0 of 4 people have opened theirs.')).toBeVisible()
@@ -78,7 +77,6 @@ test('everyone can buy for more than one person', async ({page, browser, request
     const errors = trackErrors(page)
     await signIn(page, group.id)
     await page.getByLabel('Each person buys for').selectOption({label: '2 people'})
-    await page.getByRole('button', {name: 'Create draw'}).click()
     await page.getByRole('button', {name: 'Draw names'}).click()
     await expect(page.getByText("0 of 4 people have opened theirs. Everyone's buying for 2.")).toBeVisible()
 
@@ -173,6 +171,16 @@ test('says which rules are in the way when no draw fits them', async ({page, req
     await signIn(page, group.id)
     await page.getByRole('button', {name: 'Draw names'}).click()
     await expect(page.getByRole('alert')).toHaveText('No draw fits these rules. It would work without the "Never draw each other" pairs.')
+})
+
+test("doesn't keep a new draw whose names can't be drawn, so the form can be changed", async ({page, request}) => {
+    const {group, idOf, admin} = await makeGroup(request, ['Mum', 'Dad', 'Sue'])
+    await admin('PATCH', '', {rules: {exclusions: [[idOf('Mum'), idOf('Dad')]], avoidRecentDraws: 1, noSwaps: false, singleLoop: false}})
+    await signIn(page, group.id)
+    await page.getByRole('button', {name: 'Draw names'}).click()
+    await expect(page.getByRole('alert')).toHaveText('No draw fits these rules. It would work without the "Never draw each other" pairs.')
+    await expect(page.getByRole('heading', {name: 'New draw'})).toBeVisible()
+    await expect(page.locator('.draw-card')).toHaveCount(0)
 })
 
 test("turns away a wrong organiser password", async ({page, request}) => {

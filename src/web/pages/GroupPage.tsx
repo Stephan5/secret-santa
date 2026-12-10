@@ -225,23 +225,23 @@ function Reveal({groupId, draw, people, organiserName, opened, onRevealed, onSho
                     </div>
                     <div className={layer('slip')} inert={off('slip')} role={shown ? 'status' : undefined} aria-live={shown ? 'polite' : undefined}>
                         <Slip receiverNames={shown?.receiverNames ?? longestFew(people, draw.giftsEach)} unfold={!!shown?.fresh} />
+                        {/* (said under the slip: in with it, so the panel's as tall
+                             before it's opened as after, and nothing moves) */}
+                        <div className="reveal-status">
+                            {shown?.changedAt && (
+                                <p className="warning">
+                                    Change of plan: someone dropped out, so yours changed
+                                    on <span className="nowrap">{formatDay(shown.changedAt)}</span>.
+                                    It's {listOf(shown.receiverNames)} now.
+                                </p>
+                            )}
+                            <p>{othersKnow(draw.revealedIds.length, people.length, !!shown && draw.revealedIds.includes(shown.person.id))}</p>
+                            {draw.resultsVisibleFrom && (
+                                <p className="muted">Everyone's pairings will be shown here from <span className="nowrap">{formatFrom(draw.resultsVisibleFrom)}</span>.</p>
+                            )}
+                        </div>
                     </div>
                 </div>
-                {shown && (
-                    <div className="reveal-status">
-                        {shown.changedAt && (
-                            <p className="warning">
-                                Change of plan: someone dropped out, so yours changed
-                                on <span className="nowrap">{formatDay(shown.changedAt)}</span>.
-                                It's {listOf(shown.receiverNames)} now.
-                            </p>
-                        )}
-                        <p>{othersKnow(draw.revealedIds.length, people.length, draw.revealedIds.includes(shown.person.id))}</p>
-                        {draw.resultsVisibleFrom && (
-                            <p className="muted">Everyone's pairings will be shown here from <span className="nowrap">{formatFrom(draw.resultsVisibleFrom)}</span>.</p>
-                        )}
-                    </div>
-                )}
             </div>
             {/* (what the organiser's said under it, whichever step it's on,
                  and once it's open, alongside the slip, the nudge to start

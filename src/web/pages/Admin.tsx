@@ -625,6 +625,8 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
             {creating && (
                 <form className="card stack" onSubmit={async event => {
                     event.preventDefault()
+                    // (made and drawn in one go: if names can't be drawn, as the
+                    // rules stand, it's not kept, and the form stays to change)
                     const created = await act(async () => {
                         const next = await client.createDraw({
                             name,
@@ -632,10 +634,17 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                             giftsEach,
                             ...fromForm(details),
                         })
-                        // (the snow on the form staying on the draw it's become)
                         const made = next.draws.find(draw => !group.draws.some(old => old.id === draw.id))
-                        if (made) moveSnow('new-draw', `draw-${made.id}`)
-                        return next
+                        if (!made) return next
+                        try {
+                            const drawn = await client.runDraw(made.id)
+                            // (the snow on the form staying on the draw it's become)
+                            moveSnow('new-draw', `draw-${made.id}`)
+                            return drawn
+                        } catch (failure) {
+                            await client.deleteDraw(made.id).catch(() => undefined)
+                            throw failure
+                        }
                     })
                     if (created) setCreating(false)
                 }}>
@@ -650,7 +659,7 @@ function Draws({removals, onRemoved, ...props}: SectionProps & {removals: Remova
                     <DetailsFields value={details} onChange={setDetails} giftsEach={giftsEach} />
                     <ErrorNote message={error} />
                     <div className="row">
-                        <button type="submit" className="button button-primary" disabled={busy || chosen.size < 2 || giftsEach >= chosen.size}>Create draw</button>
+                        <button type="submit" className="button button-primary" disabled={busy || chosen.size < 2 || giftsEach >= chosen.size}>Draw names</button>
                         {group.draws.length > 0 && <button type="button" className="button" onClick={() => setCreating(false)}>Cancel</button>}
                     </div>
                 </form>
